@@ -56,6 +56,27 @@ export default function Cashbox({orgId,branchId}) {
   return out
  },[ledger,from,to])
  const visible=ledger.filter(x=>x.date>=from&&x.date<=to)
+ const dailySummary=useMemo(()=>{
+  const rows=[]
+  for(const currency of ['AFN','USD']){
+   const openingRow=ledger.find(x=>x.type==='opening'&&x.currency===currency)
+   const openingDate=openingRow?.date||'0000-01-01'
+   let balance=Number(openingRow?.amount||0)
+   const transactions=ledger.filter(x=>x.currency===currency&&x.type!=='opening'&&x.date>=openingDate&&x.date<=to).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
+   const byDate=new Map()
+   for(const item of transactions){
+    const day=byDate.get(item.date)||{date:item.date,currency,received:0,paid:0}
+    if(item.type==='in')day.received+=item.amount
+    if(item.type==='out')day.paid+=item.amount
+    byDate.set(item.date,day)
+   }
+   for(const [date,day] of [...byDate.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
+    balance+=day.received-day.paid
+    if(date>=from&&date<=to)rows.push({...day,closing:balance})
+   }
+  }
+  return rows.sort((a,b)=>b.date.localeCompare(a.date)||a.currency.localeCompare(b.currency))
+ },[ledger,from,to])
  async function saveOpening(e){
   e.preventDefault();const amount=Number(opening.amount)
   if(!Number.isFinite(amount)||amount<=0){setError('مبلغ موجودی افتتاحیه باید بیشتر از صفر باشد.');return}
@@ -84,7 +105,8 @@ export default function Cashbox({orgId,branchId}) {
   const w=window.open('','_blank');if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
   const body=visible.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(r.date)+'</td><td>'+safe(r.label)+'</td><td>'+safe(r.details)+'</td><td>'+safe(r.type==='in'?'دریافت':r.type==='out'?'پرداخت':'افتتاحیه')+'</td><td>'+fmt(r.amount,r.currency)+'</td></tr>').join('')
   const cards=['AFN','USD'].map(c=>'<p><b>'+c+':</b> موجودی '+fmt(summary[c].balance,c)+' | دریافت '+fmt(summary[c].periodIn,c)+' | پرداخت '+fmt(summary[c].periodOut,c)+'</p>').join('')
-  w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش صندوق</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:12px;margin-bottom:16px}h2{color:#243b63}.summary{padding:10px;background:#f3f6fb;margin:12px 0}table{width:100%;border-collapse:collapse}th{background:#243b63;color:white;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:7px}</style></head><body><header class="top"><div>DAWA HISAB PRO</div><h2>گزارش صندوق نقدی</h2><div>از '+safe(from)+' الی '+safe(to)+'</div></header><div class="summary">'+cards+'</div><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>'+body+'</tbody></table><script>window.onload=function(){window.print()}<\/script></body></html>')
+  const dailyBody=dailySummary.map(r=>'<tr><td>'+safe(r.date)+'</td><td>'+safe(r.currency)+'</td><td>'+fmt(r.received,r.currency)+'</td><td>'+fmt(r.paid,r.currency)+'</td><td>'+fmt(r.closing,r.currency)+'</td></tr>').join('')
+  w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش صندوق</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:12px;margin-bottom:16px}h2{color:#243b63}.summary{padding:10px;background:#f3f6fb;margin:12px 0}table{width:100%;border-collapse:collapse}th{background:#243b63;color:white;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:7px}</style></head><body><header class="top"><div>DAWA HISAB PRO</div><h2>گزارش صندوق نقدی</h2><div>از '+safe(from)+' الی '+safe(to)+'</div></header><div class="summary">'+cards+'</div><h3>خلاصه روزانه صندوق</h3><table><thead><tr><th>تاریخ</th><th>ارز</th><th>دریافت روز</th><th>پرداخت روز</th><th>مانده پایان روز</th></tr></thead><tbody>'+dailyBody+'</tbody></table><h3>جزئیات گردش صندوق</h3><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>'+body+'</tbody></table><script>window.onload=function(){window.print()}<\/script></body></html>')
   w.document.close()
  }
  return <div className="stack">
@@ -95,7 +117,12 @@ export default function Cashbox({orgId,branchId}) {
    {error&&<div className="alert error">{error}</div>}
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>موجودی صندوق ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'افتتاحیه از '+summary[c].openingDate:'بدون موجودی افتتاحیه'}</small></div>)}</div>
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'in'+c}><span>دریافت این دوره ({c})</span><strong>{fmt(summary[c].periodIn,c)}</strong></div>)}{['AFN','USD'].map(c=><div className="cash-card" key={'out'+c}><span>پرداخت این دوره ({c})</span><strong>{fmt(summary[c].periodOut,c)}</strong></div>)}</div>
-   <div className="panel-head"><div><h3>گردش صندوق</h3><p>{visible.length} حرکت در بازه انتخاب‌شده</p></div></div>
+   <div className="panel-head"><div><h3>خلاصه روزانه صندوق</h3><p>دریافت، پرداخت و مانده پایان هر روز به تفکیک ارز</p></div></div>
+   <div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>ارز</th><th>دریافت روز</th><th>پرداخت روز</th><th>مانده پایان روز</th></tr></thead><tbody>
+    {dailySummary.map((r,i)=><tr key={r.date+'-'+r.currency}><td>{r.date}</td><td>{r.currency}</td><td><span className="status active-status">{fmt(r.received,r.currency)}</span></td><td>{fmt(r.paid,r.currency)}</td><td><b>{fmt(r.closing,r.currency)}</b></td></tr>)}
+    {!dailySummary.length&&<tr><td colSpan="5">در این بازه گردش روزانه‌ای وجود ندارد.</td></tr>}
+   </tbody></table></div>
+   <div className="panel-head"><div><h3>جزئیات گردش صندوق</h3><p>{visible.length} حرکت در بازه انتخاب‌شده</p></div></div>
    <div className="table-wrap"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
     {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?<span className="status active-status"><ArrowDownLeft size={13}/> دریافت</span>:r.type==='out'?<span className="status"><ArrowUpRight size={13}/> پرداخت</span>:'افتتاحیه'}</td><td><b>{fmt(r.amount,r.currency)}</b></td><td>{r.manualId&&<button className="danger small" onClick={()=>removeEntry(r.manualId)} disabled={busy}><Trash2 size={14}/> حذف</button>}</td></tr>)}
     {!visible.length&&<tr><td colSpan="7">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
