@@ -102,12 +102,22 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
     const table=kind==='purchase'?'purchase_return_items':'sales_return_items'
     const {data,error}=await supabase.from(table).select('*').eq('return_id',doc.id)
     if(error){setError(error.message);return}
-    setDetailItems(data||[])
+    let enriched=data||[]
+    if(kind==='sale'&&enriched.length){
+      const ids=[...new Set(enriched.map(x=>x.sale_item_id))]
+      const {data:originals,error:oErr}=await supabase.from('sale_items').select('id,quantity,line_total,unit_price').in('id',ids)
+      if(oErr){setError(oErr.message);return}
+      const byId=Object.fromEntries((originals||[]).map(x=>[x.id,x]))
+      enriched=enriched.map(x=>{const original=byId[x.sale_item_id];const unit=original&&Number(original.quantity)>0?Number(original.line_total||original.unit_price*original.quantity)/Number(original.quantity):0;return {...x,returnUnitPrice:unit,returnLineTotal:unit*Number(x.quantity)}})
+    }else{
+      enriched=enriched.map(x=>({...x,returnUnitPrice:Number(x.unit_cost||0),returnLineTotal:Number(x.line_total||0)}))
+    }
+    setDetailItems(enriched)
   }
 
   function printReturn(doc,items){
     const isPurchase=doc.kind==='purchase'
-    const rows=items.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+productName(x.product_id)+'</td><td>'+Number(x.quantity||0)+' × '+Number(isPurchase?x.unit_cost:x.unit_cost||0)+'</td><td>'+money(isPurchase?x.line_total:Number(x.quantity||0)*Number((sourceBills.find(b=>b.id===(isPurchase?doc.purchase_id:doc.sale_id))||{}).currency||'AFN'))+'</td></tr>').join('')
+    const rows=items.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+productName(x.product_id)+'</td><td>'+Number(x.quantity||0)+' × '+Number(x.returnUnitPrice??x.unit_cost??0)+'</td><td>'+money(x.returnLineTotal??x.line_total??Number(x.quantity||0)*Number(x.unit_cost||0),(sourceBills.find(b=>b.id===(isPurchase?doc.purchase_id:doc.sale_id))||{}).currency||'AFN')+'</td></tr>').join('')
     const total=money(doc.total,(sourceBills.find(b=>b.id===(isPurchase?doc.purchase_id:doc.sale_id))||{}).currency||'AFN')
     const w=window.open('','_blank');if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
     w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>برگشتی</title><style>@page{size:A4;margin:18mm}body{font-family:Tahoma,Arial;padding:8px;color:#172033}.head{border-bottom:3px solid #243b63;padding-bottom:16px;margin-bottom:24px}h2{color:#243b63}table{width:100%;border-collapse:collapse;margin-top:22px}th{background:#243b63;color:white}th,td{border:1px solid #d8dee9;padding:11px;text-align:right}.total{width:30%;margin:22px auto 0 0;text-align:left;direction:ltr;border:2px solid #243b63;padding:10px;font-weight:bold}</style></head><body><header class="head"><b>DAWA HISAB PRO · حسابداری دواخانه</b><h2>'+ (isPurchase?'برگشت از خرید':'برگشت از فروش') +'</h2><div>شماره: '+doc.id.slice(0,8).toUpperCase()+'　 تاریخ: '+String(doc.return_date||'').slice(0,10)+'</div><div>علت: '+(doc.reason||'—')+'</div></header><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">جمع مبلغ: '+total+'</div><script>window.onload=()=>window.print()<\\/script></body></html>')
@@ -130,7 +140,7 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
       {error&&<div className="alert error">{error}</div>}
       <div className="form-actions"><button className="primary" disabled={busy||!sourceItems.length} onClick={submitReturn}><RotateCcw size={15}/> ثبت برگشتی</button></div>
     </div>}
-    {detail&&<div className="panel"><div className="panel-head"><div><h3>جزئیات برگشتی {(detail.kind==='purchase'?'خرید':'فروش')}</h3><p>شماره {(detail.kind==='purchase'?'PR-':'SR-')+detail.id.slice(0,6).toUpperCase()} · {detail.reason}</p></div><button className="outline" onClick={()=>setDetail(null)}>بستن</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>{detailItems.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{productName(x.product_id)}</td><td>{x.quantity} × {x.unit_cost}</td><td>{money(x.line_total||Number(x.quantity)*Number(x.unit_cost),(billFor(detail)||{}).currency||'AFN')}</td></tr>)}</tbody></table></div><div className="form-actions"><button className="primary" onClick={()=>printReturn(detail,detailItems)}><Printer size={15}/> چاپ A4</button></div></div>}
+    {detail&&<div className="panel"><div className="panel-head"><div><h3>جزئیات برگشتی {(detail.kind==='purchase'?'خرید':'فروش')}</h3><p>شماره {(detail.kind==='purchase'?'PR-':'SR-')+detail.id.slice(0,6).toUpperCase()} · {detail.reason}</p></div><button className="outline" onClick={()=>setDetail(null)}>بستن</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>{detailItems.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{productName(x.product_id)}</td><td>{x.quantity} × {Number(x.returnUnitPrice??x.unit_cost??0)}</td><td>{money(x.returnLineTotal??x.line_total??Number(x.quantity)*Number(x.unit_cost),(billFor(detail)||{}).currency||'AFN')}</td></tr>)}</tbody></table></div><div className="form-actions"><button className="primary" onClick={()=>printReturn(detail,detailItems)}><Printer size={15}/> چاپ A4</button></div></div>}
     {notice&&<div className="alert success">{notice}</div>}
     {error&&!showForm&&<div className="alert error">{error}</div>}
   </div>
