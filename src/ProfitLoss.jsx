@@ -31,9 +31,11 @@ export default function ProfitLoss({orgId,branchId}) {
       for(const r of [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes])if(r.error)throw r.error
       const sales=salesRes.data||[], salesReturns=salesReturnsRes.data||[], purchaseReturns=purchaseReturnsRes.data||[], expenses=expensesRes.data||[]
       const saleIds=sales.map(x=>x.id), returnIds=salesReturns.map(x=>x.id)
+      const allSales=[...sales,...oldSales]
+      const allSaleIds=allSales.map(x=>x.id)
       let saleItems=[], allocations=[], saleReturnItems=[], returnPurchases=[], allocationPurchaseItems=[], costPurchases=[]
-      if(saleIds.length){
-        const {data:d,error:e}=await supabase.from('sale_items').select('id,sale_id,quantity').in('sale_id',saleIds)
+      if(allSaleIds.length){
+        const {data:d,error:e}=await supabase.from('sale_items').select('id,sale_id,quantity').in('sale_id',allSaleIds)
         if(e)throw e
         saleItems=d||[]
         if(saleItems.length){
@@ -103,7 +105,7 @@ export default function ProfitLoss({orgId,branchId}) {
       purchaseReturns.forEach(x=>{const currency=purchaseCurrency.get(x.purchase_id)||'AFN';purchaseReturnGroups[currency]=(purchaseReturnGroups[currency]||0)+Number(x.total||0)})
       const grossAfn=Object.values(groups).reduce((sum,g)=>sum+g.grossAfn,0)
       const foreignCurrencies=Object.keys(groups).filter(c=>c!=='AFN'&&(groups[c].sales||groups[c].returns||groups[c].cost))
-      setData({groups:Object.values(groups).sort((a,b)=>a.currency==='AFN'?-1:b.currency==='AFN'?1:a.currency.localeCompare(b.currency)),expenses,expenseGroups:Object.entries(expenseGroups).map(([currency,amount])=>({currency,amount})),expenseTotalAfn,netAfn:grossAfn-expenseTotalAfn,hasForeign:foreignCurrencies.length>0,purchaseReturns,purchaseReturnGroups:Object.entries(purchaseReturnGroups).map(([currency,amount])=>({currency,amount})),from,to})
+      setData({groups:Object.values(groups).sort((a,b)=>a.currency==='AFN'?-1:b.currency==='AFN'?1:a.currency.localeCompare(b.currency)),expenses,expenseGroups:Object.entries(expenseGroups).map(([currency,amount])=>({currency,amount})),expenseTotalAfn,netSalesAfn:Object.values(groups).reduce((sum,g)=>sum+g.salesAfn-g.returnsAfn,0),netCostAfn:Object.values(groups).reduce((sum,g)=>sum+g.costAfn-g.returnedCostAfn,0),grossAfn,netAfn:grossAfn-expenseTotalAfn,hasForeign:foreignCurrencies.length>0,purchaseReturns,purchaseReturnGroups:Object.entries(purchaseReturnGroups).map(([currency,amount])=>({currency,amount})),from,to})
     } catch(e){setError(e?.message||'گزارش بارگذاری نشد.')}
     setBusy(false)
   },[orgId,branchId,from,to])
@@ -143,9 +145,9 @@ export default function ProfitLoss({orgId,branchId}) {
       {busy&&!data&&<div className="empty">در حال محاسبه گزارش...</div>}
       {data&&<>
         <div className="pl-cards">
-          <div className="pl-card"><span>فروشات خالص AFN</span><strong>{fmt(afn?.netSales||0)}</strong></div>
-          <div className="pl-card"><span>بهای تمام‌شده اجناس فروخته‌شده</span><strong>{fmt(afn?.netCost||0)}</strong></div>
-          <div className="pl-card"><span>سود ناخالص AFN</span><strong>{fmt(afn?.gross||0)}</strong></div>
+          <div className="pl-card"><span>فروشات خالص AFN</span><strong>{fmt(data.netSalesAfn)}</strong></div>
+          <div className="pl-card"><span>بهای تمام‌شده اجناس فروخته‌شده</span><strong>{fmt(data.netCostAfn)}</strong></div>
+          <div className="pl-card"><span>سود ناخالص AFN</span><strong>{fmt(data.grossAfn)}</strong></div>
           <div className="pl-card"><span>مصارف تبدیل‌شده به افغانی</span><strong>{fmt(data.expenseTotalAfn)}</strong></div>
         </div>
         <div className="panel-head"><div><h3>تفصیل فروش و سود</h3><p>برگشتی فروش از فروشات کسر شده است.</p></div></div>
@@ -153,12 +155,12 @@ export default function ProfitLoss({orgId,branchId}) {
           {data.groups.map(g=><tr key={g.currency}><td><b>{g.currency}</b></td><td>{fmt(g.sales,g.currency)}</td><td>{fmt(g.returns,g.currency)}</td><td>{fmt(g.netSales,g.currency)}</td><td>{fmt(g.netCost,g.currency)}</td><td><b>{fmt(g.gross,g.currency)}</b></td></tr>)}
           {!data.groups.length&&<tr><td colSpan="6">در این دوره فروش ثبت‌شده وجود ندارد.</td></tr>}
         </tbody></table></div>
-        <div className="panel-head"><div><h3>مصارف دواخانه</h3><p>مجموع مصارف ثبت‌شده در همین دوره</p></div><strong>{fmt(data.expenseTotal)}</strong></div>
+        <div className="panel-head"><div><h3>مصارف دواخانه</h3><p>مجموع مصارف ثبت‌شده در همین دوره</p></div><strong>{fmt(data.expenseTotalAfn)}</strong></div>
         <div className="table-wrap"><table><thead><tr><th>شماره</th><th>نوع مصرف</th><th>تاریخ</th><th>ارز</th><th>مبلغ</th><th>نرخ به افغانی</th></tr></thead><tbody>{data.expenses.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{x.category}</td><td>{x.expense_date}</td><td>{x.currency||'AFN'}</td><td>{fmt(x.amount,x.currency||'AFN')}</td><td>{Number(x.exchange_rate||1).toLocaleString('en-US')}</td></tr>)}{!data.expenses.length&&<tr><td colSpan="6">در این دوره مصرف ثبت نشده است.</td></tr>}</tbody></table></div>
         <div className="panel-head"><div><h3>برگشتی خرید (معلومات کنترولی)</h3><p>مبلغ برگشتی بر اساس واحد پول</p></div><strong>{data.purchaseReturns.length} سند</strong></div>
         <div className="table-wrap"><table><thead><tr><th>واحد پول</th><th>مبلغ برگشتی</th></tr></thead><tbody>{data.purchaseReturnGroups.map(x=><tr key={x.currency}><td>{x.currency}</td><td><b>{fmt(x.amount,x.currency)}</b></td></tr>)}{!data.purchaseReturnGroups.length&&<tr><td colSpan="2">برگشتی خرید در این دوره ثبت نشده است.</td></tr>}</tbody></table></div>
         <div className="pl-card"><span>{data.netAfn>=0?'سود خالص AFN':'زیان خالص AFN'}</span><strong>{fmt(Math.abs(data.netAfn))}</strong></div>
-        <div className="pl-note">نکته حسابداری: برگشتی خرید از موجودی و حساب فروشنده کم می‌شود، اما در این گزارش دوباره از سود کسر نمی‌گردد؛ زیرا بهای تمام‌شده از هزینه واقعی اجناس فروخته‌شده (FIFO) محاسبه شده است. برگشتی فروش فقط زمانی بهای تمام‌شده را کاهش می‌دهد که جنس سالم دوباره به گدام برگشته باشد. {data.hasForeign?'معاملات با واحد پول غیر افغانی جداگانه نمایش داده شده‌اند؛ چون نرخ تبدیل و واحد پول بهای تمام‌شده در لایه‌های موجودی ثبت نشده، سود خالص ارزهای خارجی فعلاً قابل محاسبه قطعی نیست.':''}</div>
+        <div className="pl-note">نکته حسابداری: برگشتی خرید از موجودی و حساب فروشنده کم می‌شود، اما در این گزارش دوباره از سود کسر نمی‌گردد؛ زیرا بهای تمام‌شده از هزینه واقعی اجناس فروخته‌شده (FIFO) محاسبه شده است. برگشتی فروش فقط زمانی بهای تمام‌شده را کاهش می‌دهد که جنس سالم دوباره به گدام برگشته باشد. نرخ تبدیل هر سند در زمان ثبت ذخیره می‌شود و مبالغ برای سود خالص به افغانی تبدیل می‌گردند.</div>
       </>}
     </div>
   </div>
