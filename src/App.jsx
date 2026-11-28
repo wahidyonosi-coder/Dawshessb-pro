@@ -297,7 +297,7 @@ export default function App() {
     const valid=lines.filter(l=>l.product_id&&Number(l.quantity)>0&&Number(l.unit_price)>=0)
     if(!valid.length){setError('حداقل یک جنس با مقدار درست اضافه کنید.');return}
     if(valid.some(l=>!Number.isFinite(Number(l.quantity))||!Number.isFinite(Number(l.unit_price))||!Number.isFinite(Number(l.discount||0))||Number(l.discount||0)>Number(l.quantity)*Number(l.unit_price))){setError('مقدار، قیمت یا تخفیف یکی از اجناس درست نیست.');return}
-    if(kind==='purchase'&&valid.some(l=>!l.expiry_date)){setError('تاریخ انقضای هر جنس خرید را وارد کنید. شماره بچ اختیاری است.');return}
+    if(kind==='purchase'&&valid.some(l=>productById(l.product_id)?.expiry_tracking!==false&&!l.expiry_date)){setError('تاریخ انقضای اجناسی را که پیگیری تاریخ انقضا دارند وارد کنید. شماره بچ اختیاری است.');return}
     setSaving(true);setError('')
     try {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
@@ -311,7 +311,7 @@ export default function App() {
       if(numberError)throw numberError
       const lastNumber=(numberRows||[]).reduce((max,row)=>{
         const value=String(row.invoice_no||'').trim()
-        return /^\\d+$/.test(value)?Math.max(max,Number(value)):max
+        return /^\d+$/.test(value)?Math.max(max,Number(value)):max
       },0)
       const nextInvoiceNo=String(lastNumber+1).padStart(2,'0')
       const head={
@@ -328,7 +328,7 @@ export default function App() {
         [isPurchase?'purchase_id':'sale_id']:doc.id,
         product_id:l.product_id,quantity:Number(l.quantity),unit_price:Number(l.unit_price),
         discount:Number(l.discount||0),line_total:Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),
-        ...(isPurchase?{batch_number:l.batch_number.trim()||`بدون-شماره-${doc.id.slice(0,8)}-${index+1}`,expiry_date:l.expiry_date}:{})
+        ...(isPurchase?{batch_number:l.batch_number.trim()||`بدون-شماره-${doc.id.slice(0,8)}-${index+1}`,expiry_date:productById(l.product_id)?.expiry_tracking===false?null:(l.expiry_date||null)}:{})
       }))
       const {error:itemError}=await supabase.from(isPurchase?'purchase_items':'sale_items').insert(items)
       if(itemError)throw itemError
