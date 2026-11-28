@@ -26,57 +26,84 @@ export default function ProfitLoss({orgId,branchId}) {
         supabase.from('sales').select('id,total,currency,exchange_rate,sale_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to),
         supabase.from('sales_returns').select('id,sale_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
         supabase.from('purchase_returns').select('id,purchase_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
-        supabase.from('expenses').select('id,expense_date,category,amount').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to)
+        supabase.from('expenses').select('id,expense_date,category,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to)
       ])
       for(const r of [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes])if(r.error)throw r.error
       const sales=salesRes.data||[], salesReturns=salesReturnsRes.data||[], purchaseReturns=purchaseReturnsRes.data||[], expenses=expensesRes.data||[]
-      const saleIds=sales.map(x=>x.id), returnIds=salesReturns.map(x=>x.id), purchaseIds=[...new Set(purchaseReturns.map(x=>x.purchase_id).filter(Boolean))]
-      let saleItems=[], allocations=[], saleReturnItems=[], returnPurchases=[]
+      const saleIds=sales.map(x=>x.id), returnIds=salesReturns.map(x=>x.id)
+      let saleItems=[], allocations=[], saleReturnItems=[], returnPurchases=[], allocationPurchaseItems=[], costPurchases=[]
       if(saleIds.length){
-        const {data:d,error:e}=await supabase.from('sale_items').select('id,sale_id').in('sale_id',saleIds)
+        const {data:d,error:e}=await supabase.from('sale_items').select('id,sale_id,quantity').in('sale_id',saleIds)
         if(e)throw e
         saleItems=d||[]
         if(saleItems.length){
-          const {data:a,error:ae}=await supabase.from('stock_allocations').select('sale_item_id,quantity,unit_cost').eq('branch_id',branchId).in('sale_item_id',saleItems.map(x=>x.id))
+          const {data:a,error:ae}=await supabase.from('stock_allocations').select('sale_item_id,purchase_item_id,quantity,unit_cost').eq('branch_id',branchId).in('sale_item_id',saleItems.map(x=>x.id))
           if(ae)throw ae
           allocations=a||[]
         }
       }
       if(returnIds.length){
-        const {data:d,error:e}=await supabase.from('sales_return_items').select('return_id,quantity,unit_cost,disposition').in('return_id',returnIds)
+        const {data:d,error:e}=await supabase.from('sales_return_items').select('return_id,sale_item_id,quantity,disposition').in('return_id',returnIds)
         if(e)throw e
         saleReturnItems=d||[]
       }
-      if(purchaseIds.length){
-        const {data:d,error:e}=await supabase.from('purchases').select('id,currency').in('id',purchaseIds)
+      const allocationPurchaseItemIds=[...new Set(allocations.map(x=>x.purchase_item_id).filter(Boolean))]
+      if(allocationPurchaseItemIds.length){
+        const {data:d,error:e}=await supabase.from('purchase_items').select('id,purchase_id').in('id',allocationPurchaseItemIds)
+        if(e)throw e
+        allocationPurchaseItems=d||[]
+      }
+      const returnPurchaseIds=[...new Set(purchaseReturns.map(x=>x.purchase_id).filter(Boolean))]
+      const costPurchaseIds=[...new Set(allocationPurchaseItems.map(x=>x.purchase_id).filter(Boolean))]
+      const allPurchaseIds=[...new Set([...returnPurchaseIds,...costPurchaseIds])]
+      if(allPurchaseIds.length){
+        const {data:d,error:e}=await supabase.from('purchases').select('id,currency,exchange_rate').in('id',allPurchaseIds)
         if(e)throw e
         returnPurchases=d||[]
+        costPurchases=d||[]
       }
-      // Returns may belong to a sale from an earlier period; retrieve its currency for correct grouping.
       const missingSaleIds=[...new Set(salesReturns.map(x=>x.sale_id).filter(id=>id&&!saleIds.includes(id)))]
       let oldSales=[]
       if(missingSaleIds.length){
-        const {data:d,error:e}=await supabase.from('sales').select('id,currency').in('id',missingSaleIds)
+        const {data:d,error:e}=await supabase.from('sales').select('id,currency,exchange_rate').in('id',missingSaleIds)
         if(e)throw e
         oldSales=d||[]
       }
-      const saleCurrency=new Map([...sales,...oldSales].map(x=>[x.id,x.currency||'AFN']))
-      const purchaseCurrency=new Map(returnPurchases.map(x=>[x.id,x.currency||'AFN']))
+      const allSales=[...sales,...oldSales]
+      const saleById=new Map(allSales.map(x=>[x.id,x]))
+      const purchaseById=new Map(costPurchases.map(x=>[x.id,x]))
+      const purchaseItemById=new Map(allocationPurchaseItems.map(x=>[x.id,x]))
       const groups={}
-      const group=(currency)=>groups[currency||'AFN']||(groups[currency||'AFN']={currency:currency||'AFN',sales:0,returns:0,netSales:0,cost:0,returnedCost:0,gross:0})
-      sales.forEach(x=>{group(x.currency).sales+=Number(x.total||0)})
-      salesReturns.forEach(x=>{group(saleCurrency.get(x.sale_id)).returns+=Number(x.total||0)})
-      const itemSale=new Map(saleItems.map(x=>[x.id,x.sale_id]))
-      allocations.forEach(x=>{const saleId=itemSale.get(x.sale_item_id);const sale=sales.find(s=>s.id===saleId);if(sale)group(sale.currency).cost+=Number(x.quantity||0)*Number(x.unit_cost||0)})
-      const returnCurrency=new Map(salesReturns.map(x=>[x.id,saleCurrency.get(x.sale_id)||'AFN']))
-      saleReturnItems.filter(x=>x.disposition==='restock').forEach(x=>{group(returnCurrency.get(x.return_id)).returnedCost+=Number(x.quantity||0)*Number(x.unit_cost||0)})
-      Object.values(groups).forEach(g=>{g.netSales=g.sales-g.returns;g.netCost=Math.max(0,g.cost-g.returnedCost);g.gross=g.netSales-g.netCost})
-      const afnGross=groups.AFN?.gross||0
-      const foreignCurrencies=Object.keys(groups).filter(c=>c!=='AFN'&&(groups[c].sales||groups[c].returns||groups[c].cost))
-      const expenseTotal=totalOf(expenses,'amount')
+      const group=(currency)=>groups[currency||'AFN']||(groups[currency||'AFN']={currency:currency||'AFN',sales:0,returns:0,netSales:0,cost:0,returnedCost:0,netCost:0,gross:0,salesAfn:0,returnsAfn:0,costAfn:0,returnedCostAfn:0,grossAfn:0})
+      sales.forEach(x=>{const g=group(x.currency);const rate=x.currency==='USD'?Number(x.exchange_rate||1):1;g.sales+=Number(x.total||0);g.salesAfn+=Number(x.total||0)*rate})
+      salesReturns.forEach(x=>{const sale=saleById.get(x.sale_id);const currency=sale?.currency||'AFN';const rate=currency==='USD'?Number(sale?.exchange_rate||1):1;const g=group(currency);g.returns+=Number(x.total||0);g.returnsAfn+=Number(x.total||0)*rate})
+      const saleItemById=new Map(saleItems.map(x=>[x.id,x]))
+      const itemCostAfn=new Map()
+      allocations.forEach(x=>{
+        const item=saleItemById.get(x.sale_item_id), purchaseItem=purchaseItemById.get(x.purchase_item_id), purchase=purchaseById.get(purchaseItem?.purchase_id)
+        const purchaseRate=purchase?.currency==='USD'?Number(purchase.exchange_rate||1):1
+        const cost=Number(x.quantity||0)*Number(x.unit_cost||0)*purchaseRate
+        if(item){itemCostAfn.set(item.id,(itemCostAfn.get(item.id)||0)+cost);const sale=saleById.get(item.sale_id);const saleRate=sale?.currency==='USD'?Number(sale.exchange_rate||1):1;const g=group(sale?.currency);g.costAfn+=cost;g.cost+=cost/saleRate}
+      })
+      saleReturnItems.filter(x=>x.disposition==='restock').forEach(x=>{
+        const item=saleItemById.get(x.sale_item_id), sale=saleById.get(item?.sale_id)
+        if(!item||!sale)return
+        const itemCost=itemCostAfn.get(item.id)||0
+        const averageCostAfn=item.quantity>0?itemCost/Number(item.quantity):0
+        const returnedAfn=Number(x.quantity||0)*averageCostAfn
+        const rate=sale.currency==='USD'?Number(sale.exchange_rate||1):1
+        const g=group(sale.currency);g.returnedCostAfn+=returnedAfn;g.returnedCost+=returnedAfn/rate
+      })
+      Object.values(groups).forEach(g=>{g.netSales=g.sales-g.returns;g.netCost=Math.max(0,g.cost-g.returnedCost);g.gross=g.netSales-g.netCost;g.grossAfn=g.salesAfn-g.returnsAfn-g.costAfn+g.returnedCostAfn})
+      const expenseGroups={}
+      expenses.forEach(x=>{const currency=x.currency||'AFN';const rate=currency==='USD'?Number(x.exchange_rate||1):1;expenseGroups[currency]=(expenseGroups[currency]||0)+Number(x.amount||0);})
+      const expenseTotalAfn=expenses.reduce((sum,x)=>sum+Number(x.amount||0)*(x.currency==='USD'?Number(x.exchange_rate||1):1),0)
+      const purchaseCurrency=new Map(returnPurchases.map(x=>[x.id,x.currency||'AFN']))
       const purchaseReturnGroups={}
       purchaseReturns.forEach(x=>{const currency=purchaseCurrency.get(x.purchase_id)||'AFN';purchaseReturnGroups[currency]=(purchaseReturnGroups[currency]||0)+Number(x.total||0)})
-      setData({groups:Object.values(groups).sort((a,b)=>a.currency==='AFN'?-1:b.currency==='AFN'?1:a.currency.localeCompare(b.currency)),expenses,expenseTotal,netAfn:afnGross-expenseTotal,hasForeign:foreignCurrencies.length>0,purchaseReturns,purchaseReturnGroups:Object.entries(purchaseReturnGroups).map(([currency,amount])=>({currency,amount})),from,to})
+      const grossAfn=Object.values(groups).reduce((sum,g)=>sum+g.grossAfn,0)
+      const foreignCurrencies=Object.keys(groups).filter(c=>c!=='AFN'&&(groups[c].sales||groups[c].returns||groups[c].cost))
+      setData({groups:Object.values(groups).sort((a,b)=>a.currency==='AFN'?-1:b.currency==='AFN'?1:a.currency.localeCompare(b.currency)),expenses,expenseGroups:Object.entries(expenseGroups).map(([currency,amount])=>({currency,amount})),expenseTotalAfn,netAfn:grossAfn-expenseTotalAfn,hasForeign:foreignCurrencies.length>0,purchaseReturns,purchaseReturnGroups:Object.entries(purchaseReturnGroups).map(([currency,amount])=>({currency,amount})),from,to})
     } catch(e){setError(e?.message||'گزارش بارگذاری نشد.')}
     setBusy(false)
   },[orgId,branchId,from,to])
