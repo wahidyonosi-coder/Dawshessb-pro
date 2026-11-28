@@ -276,7 +276,56 @@ export default function App() {
             </div>
           </>
         )}
-        {page==='parties'&&<><div className="page-toolbar"><div className="searchbox"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی نام یا شماره تماس..." /></div><button className="primary" onClick={()=>setModal('party')}><Plus size={18}/> افزودن طرف حساب</button></div><div className="panel"><div className="panel-head"><div><h3>مشتریان و فروشندگان</h3><p>فهرست طرف حساب‌های سازمان</p></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>نوع</th><th>نام دواخانه / شرکت</th><th>شماره تماس</th><th>بیل افتتاحیه</th></tr></thead><tbody>{filteredParties.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{p.pharmacy_name||'—'}</td><td>{p.phone||'—'}</td><td>{money(p.opening_balance)}</td></tr>)}</tbody></table>{!filteredParties.length&&<Empty text="طرف حسابی ثبت نشده است."/></div></div></>}
+        {page === 'parties' && (
+          <>
+            <div className="page-toolbar">
+              <div className="searchbox">
+                <Search size={18} />
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="جستجوی نام یا شماره تماس..."
+                />
+              </div>
+              <button className="primary" onClick={() => setModal('party')}>
+                <Plus size={18} /> افزودن طرف حساب
+              </button>
+            </div>
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h3>مشتریان و فروشندگان</h3>
+                  <p>فهرست طرف حساب‌های سازمان</p>
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>نام</th>
+                      <th>نوع</th>
+                      <th>نام دواخانه / شرکت</th>
+                      <th>شماره تماس</th>
+                      <th>بیل افتتاحیه</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredParties.map(p => (
+                      <tr key={p.id}>
+                        <td><b>{p.name}</b></td>
+                        <td>{p.party_type === 'supplier' ? 'فروشنده' : 'مشتری'}</td>
+                        <td>{p.pharmacy_name || '—'}</td>
+                        <td>{p.phone || '—'}</td>
+                        <td>{money(p.opening_balance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!filteredParties.length && <Empty text="طرف حسابی ثبت نشده است." />}
+              </div>
+            </div>
+          </>
+        )}
         {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='stock'&&<div className="panel"><div className="panel-head"><div><h3>موجودی گدام</h3><p>موجودی بر اساس اسناد ثبت‌شده و بچ‌ها</p></div><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button></div><div className="table-wrap"><table><thead><tr><th>نام جنس</th><th>موجودی</th><th>واحد</th><th>حداقل موجودی</th><th>وضعیت</th></tr></thead><tbody>{stock.map((s,i)=>{const p=productById(s.product_id);if(!p)return null;return <tr key={i}><td><b>{p.name}</b></td><td className="number">{money(s.quantity,'')}</td><td>{p.main_unit||'بسته'}</td><td>{p.min_stock||0}</td><td><span className={'status '+(Number(s.quantity)<=Number(p.min_stock)?'low-status':'active-status')}>{Number(s.quantity)<=Number(p.min_stock)?'کم‌موجود':'موجود'}</span></td></tr>})}</tbody></table>{!stock.length&&<Empty text="موجودی برای این گدام ثبت نشده است."/></div></div>}
