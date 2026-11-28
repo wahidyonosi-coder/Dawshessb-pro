@@ -43,7 +43,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   w.document.close()
  }
 
- const selectableRows=rows.filter(r=>r.reorder>0)
+ const selectableRows=rows
  const selectedRows=selectableRows.filter(r=>selected[r.id])
  const allSelected=selectableRows.length>0&&selectedRows.length===selectableRows.length
  function toggleAll(checked){setSelected(old=>{const next={...old};for(const row of selectableRows)next[row.id]=checked;return next})}
@@ -103,7 +103,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
       </tr></thead>
       <tbody>
        {rows.map((r,i)=><tr key={r.id}>
-        <td><input type="checkbox" aria-label={'انتخاب '+r.name} checked={!!selected[r.id]} disabled={r.reorder<=0} onChange={e=>setSelected(old=>({...old,[r.id]:e.target.checked}))}/></td>
+        <td><input type="checkbox" aria-label={'انتخاب '+r.name} checked={!!selected[r.id]} onChange={e=>setSelected(old=>({...old,[r.id]:e.target.checked}))}/></td>
         <td>{i+1}</td><td><b>{r.name}</b></td><td>{money(r.sold)} {r.unit}</td><td>{money(r.current)} {r.unit}</td><td>{r.avg?money(r.cover)+' روز':'بدون فروش'}</td><td><b>{money(r.reorder)} {r.unit}</b></td>
        </tr>)}
        {!rows.length&&<tr><td colSpan="7">{busy?'در حال محاسبه...':'برای این دوره فروش ثبت‌شده یا جنس کم‌موجودی پیدا نشد.'}</td></tr>}
@@ -123,8 +123,8 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
       </label>
      </div>
      <div className="head-actions">
-      <button className="outline" disabled={!selectedRows.length} onClick={showSelected}><Eye size={15}/> نمایش {selectedRows.length} جنس انتخاب‌شده</button>
-      <button className="primary" disabled={!selectedRows.length} onClick={sendWhatsApp}><MessageCircle size={15}/> ارسال انتخاب‌شده‌ها با واتساپ</button>
+      <button className="outline" onClick={showSelected}><Eye size={15}/> نمایش {selectedRows.length} جنس انتخاب‌شده</button>
+      <button className="primary" onClick={sendWhatsApp}><MessageCircle size={15}/> ارسال انتخاب‌شده‌ها با واتساپ</button>
      </div>
     </div>
     <div className="cash-note">توجه: این پیشنهاد، ابزار کمکی برای برنامه‌ریزی است؛ خرید خودکار انجام نمی‌دهد. محاسبه بر اساس تعداد ثبت‌شده در اقلام فروش است و برگشتی‌ها، زمان تأمین فروشنده و تغییرات فصلی را فعلاً در نظر نمی‌گیرد. موجودی مربوط به گدام انتخاب‌شده است.</div>
