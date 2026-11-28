@@ -174,7 +174,7 @@ export default function App() {
     const valid=lines.filter(l=>l.product_id&&Number(l.quantity)>0&&Number(l.unit_price)>=0)
     if(!valid.length){setError('حداقل یک جنس با مقدار درست اضافه کنید.');return}
     if(valid.some(l=>!Number.isFinite(Number(l.quantity))||!Number.isFinite(Number(l.unit_price))||!Number.isFinite(Number(l.discount||0))||Number(l.discount||0)>Number(l.quantity)*Number(l.unit_price))){setError('مقدار، قیمت یا تخفیف یکی از اجناس درست نیست.');return}
-    if(kind==='purchase'&&valid.some(l=>!l.batch_number.trim()||!l.expiry_date)){setError('برای هر جنس، شماره بچ و تاریخ انقضا ضروری است.');return}
+    if(kind==='purchase'&&valid.some(l=>!l.expiry_date)){setError('تاریخ انقضای هر جنس خرید را وارد کنید. شماره بچ اختیاری است.');return}
     setSaving(true);setError('')
     try {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
@@ -201,11 +201,11 @@ export default function App() {
       }
       const {data:doc,error:headError}=await supabase.from(table).insert(head).select('id').single()
       if(headError)throw headError
-      const items=valid.map(l=>({
+      const items=valid.map((l,index)=>({
         [isPurchase?'purchase_id':'sale_id']:doc.id,
         product_id:l.product_id,quantity:Number(l.quantity),unit_price:Number(l.unit_price),
         discount:Number(l.discount||0),line_total:Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),
-        ...(isPurchase?{batch_number:l.batch_number.trim(),expiry_date:l.expiry_date}:{})
+        ...(isPurchase?{batch_number:l.batch_number.trim()||`بدون-شماره-${doc.id.slice(0,8)}-${index+1}`,expiry_date:l.expiry_date}:{})
       }))
       const {error:itemError}=await supabase.from(isPurchase?'purchase_items':'sale_items').insert(items)
       if(itemError)throw itemError
@@ -427,7 +427,7 @@ export default function App() {
         <Field label="تعداد"><input required type="number" min="0.001" step="0.001" value={l.quantity} onChange={e=>updateLine(i,'quantity',e.target.value)}/></Field>
         <Field label="قیمت واحد"><input required type="number" min="0" step="0.01" value={l.unit_price} onChange={e=>updateLine(i,'unit_price',e.target.value)}/></Field>
         <Field label="تخفیف"><input type="number" min="0" step="0.01" value={l.discount} onChange={e=>updateLine(i,'discount',e.target.value)}/></Field>
-        {modal==='purchase'&&<><Field label="شماره بچ *"><input required value={l.batch_number} onChange={e=>updateLine(i,'batch_number',e.target.value)}/></Field><Field label="تاریخ انقضا *"><input required type="date" value={l.expiry_date} onChange={e=>updateLine(i,'expiry_date',e.target.value)}/></Field></>}
+        {modal==='purchase'&&<><Field label="شماره بچ (اختیاری)"><input value={l.batch_number} onChange={e=>updateLine(i,'batch_number',e.target.value)}/></Field><Field label="تاریخ انقضا *"><input required type="date" value={l.expiry_date} onChange={e=>updateLine(i,'expiry_date',e.target.value)}/></Field></>}
         <button type="button" className="remove-line icon-btn" onClick={()=>setLines(lines.length>1?lines.filter((_,n)=>n!==i):[blankLine()])}><X size={17}/></button>
       </div>)}</div>
       <div className="quick-add"><button type="button" className="text-btn" onClick={()=>{setProductForm({...productForm,name:'',purchase_price:'0',sale_price:'0'});setQuickProduct(true)}}><Plus size={15}/> جنس در فهرست نیست؟ افزودن سریع جنس جدید</button></div>
@@ -494,11 +494,11 @@ function Transactions({kind,rows,parties,products=[],onAdd,onRefresh}) {
     const valid=items.filter(item=>item.product_id&&Number(item.quantity)>0&&Number(item.unit_price)>=0)
     if(!valid.length){setError('حداقل یک جنس معتبر در بیل اضافه کنید.');return}
     if(valid.some(item=>!Number.isFinite(Number(item.quantity))||!Number.isFinite(Number(item.unit_price))||!Number.isFinite(Number(item.discount||0))||Number(item.discount||0)<0||Number(item.discount||0)>Number(item.quantity)*Number(item.unit_price))){setError('مقدار، قیمت یا تخفیف یکی از اجناس درست نیست.');return}
-    if(purchase&&valid.some(item=>!item.batch_number.trim()||!item.expiry_date)){setError('برای هر جنس خرید، شماره بچ و تاریخ انقضا ضروری است.');return}
+    if(purchase&&valid.some(item=>!item.expiry_date)){setError('تاریخ انقضای هر جنس خرید را وارد کنید. شماره بچ اختیاری است.');return}
     const paidAmount=Number(paid||0)
     if(!Number.isFinite(paidAmount)||paidAmount<0||paidAmount>total){setError('مبلغ پرداخت‌شده درست نیست.');return}
     setBusy(true);setError('')
-    const payload=valid.map(item=>({product_id:item.product_id,quantity:Number(item.quantity),unit_price:Number(item.unit_price),discount:Number(item.discount||0),...(purchase?{batch_number:item.batch_number.trim(),expiry_date:item.expiry_date}:{})}))
+    const payload=valid.map((item,index)=>({product_id:item.product_id,quantity:Number(item.quantity),unit_price:Number(item.unit_price),discount:Number(item.discount||0),...(purchase?{batch_number:item.batch_number.trim()||`بدون-شماره-${selected.id.slice(0,8)}-${index+1}`,expiry_date:item.expiry_date}:{})}))
     const args=purchase
       ? {p_purchase_id:selected.id,p_supplier_id:partyId||null,p_invoice_no:invoiceNo.trim(),p_purchase_date:docDate,p_paid:paidAmount,p_items:payload}
       : {p_sale_id:selected.id,p_customer_id:partyId||null,p_invoice_no:invoiceNo.trim(),p_sale_date:docDate,p_paid:paidAmount,p_items:payload}
