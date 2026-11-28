@@ -177,8 +177,7 @@ export default function App() {
   const customerReceiptRemaining=Math.max(0,Number(selectedCustomerBill?.remaining_amount||0)-Number(customerReceiptForm.amount||0))
   const customerReceiptCurrency=selectedCustomerBill?.currency||'AFN'
 
-  async function saveProduct(e) {
-    e.preventDefault(); if(saving||!productForm.name.trim())return
+  async function saveProduct(e) {    e.preventDefault(); if(saving||!productForm.name.trim())return
     setSaving(true);setError('')
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
     delete payload.id
@@ -357,8 +356,7 @@ export default function App() {
       <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
-      <div className="page-content">
-        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+      <div className="page-content">        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page === 'products' && (
           <>
             <div className="page-toolbar">
@@ -537,8 +535,7 @@ export default function App() {
 
     {modal==='expense'&&<Modal title="ثبت مصرف دواخانه" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveExpense}>
       <Field label="نوع مصرف"><select value={expenseForm.category} onChange={e=>setExpenseForm({...expenseForm,category:e.target.value})}>{['کرایه دکان','معاش کارمندان','برق و آب','انترنت و تیلفون','انتقال و ترانسپورت','ترمیمات','لوازم دفتری','مالیات و محصول','سایر'].map(x=><option key={x}>{x}</option>)}</select></Field>
-      <Field label="مبلغ مصرف (AFN)"><input type="number" required min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})} placeholder="مبلغ به افغانی"/></Field>
-      <Field label="تاریخ مصرف"><input type="date" required value={expenseForm.expense_date} onChange={e=>setExpenseForm({...expenseForm,expense_date:e.target.value})}/></Field>
+      <Field label="مبلغ مصرف (AFN)"><input type="number" required min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})} placeholder="مبلغ به افغانی"/></Field>      <Field label="تاریخ مصرف"><input type="date" required value={expenseForm.expense_date} onChange={e=>setExpenseForm({...expenseForm,expense_date:e.target.value})}/></Field>
       <Field label="نوع پرداخت"><select value={expenseForm.payment_method} onChange={e=>setExpenseForm({...expenseForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></Field>
       <Field label="شرح / توضیحات (اختیاری)"><input value={expenseForm.description} onChange={e=>setExpenseForm({...expenseForm,description:e.target.value})} placeholder="توضیحات مصرف"/></Field>
       <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت مصرف'}</button></div>
@@ -602,7 +599,7 @@ export default function App() {
       <div className="lines-head"><h4>اجناس سند</h4><button type="button" className="outline small" onClick={()=>setLines(current=>[...current,blankLine()])}><Plus size={15}/> افزودن جنس</button></div>
       <div className="product-picker-search"><Search size={16}/><input value={productPickerSearch} onChange={e=>setProductPickerSearch(e.target.value)} placeholder="نام جنس، جنریک یا شرکت را جستجو کنید..."/><span>{pickerProducts.length} جنس</span></div>
       <div className="line-list">{lines.map((l,i)=><div className="line-row" key={i}>
-        <Field label="جنس"><select required value={l.product_id} onChange={e=>{const p=productById(e.target.value);updateLine(i,'product_id',e.target.value);updateLine(i,'unit_price',String(modal==='purchase'?p?.purchase_price||0:p?.sale_price||0))}}><option value="">انتخاب جنس</option>{products.filter(p=>pickerProducts.some(x=>x.id===p.id)||p.id===l.product_id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="جنس"><select required value={l.product_id} onChange={e=>{const p=productById(e.target.value);updateLine(i,'product_id',e.target.value);updateLine(i,'unit_price',String(modal==='purchase'?p?.purchase_price||0:p?.sale_price||0))}}><option value="">انتخاب جنس</option>{products.filter(p=>pickerProducts.some(x=>x.id===p.id)||p.id===l.product_id).map(p=>{const available=stock.filter(s=>s.product_id===p.id).reduce((sum,s)=>sum+Number(s.quantity||0),0);return <option key={p.id} value={p.id}>{p.name} · {p.dosage_form||'بدون شکل'} · {p.main_unit||'واحد'} · موجودی: {money(available,'')}</option>})}</select></Field>
         <Field label="تعداد"><input required type="number" min="0.001" step="0.001" value={l.quantity} onChange={e=>updateLine(i,'quantity',e.target.value)}/></Field>
         <Field label="قیمت واحد"><input required type="number" min="0" step="0.01" value={l.unit_price} onChange={e=>updateLine(i,'unit_price',e.target.value)}/></Field>
         <Field label="تخفیف"><input type="number" min="0" step="0.01" value={l.discount} onChange={e=>updateLine(i,'discount',e.target.value)}/></Field>
