@@ -62,8 +62,13 @@ export default function DailySummaryReport({orgId,branchId}) {
   const rows=useMemo(()=>{
     if(mode==='daily')return report.days
     const groups={}
-    report.days.forEach(d=>{const k=d.date.slice(0,7)+'|'+d.currency;if(!groups[k])groups[k]={...d,date:d.date.slice(0,7)};else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])})
-    return Object.values(groups)
+    report.days.forEach(d=>{
+      const period=mode==='yearly'?d.date.slice(0,4):d.date.slice(0,7)
+      const k=period+'|'+d.currency
+      if(!groups[k])groups[k]={...d,date:period}
+      else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])
+    })
+    return Object.values(groups).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency))
   },[report,mode])
 
   function openReport(printNow=false){
@@ -78,7 +83,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     <style>{`.dsr-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}.dsr-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}.dsr-filters input{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:white}.dsr-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.dsr-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff;min-width:0}.dsr-card span{display:block;color:#64748b;font-size:12px;margin-bottom:8px}.dsr-card strong{font-size:18px;overflow-wrap:anywhere}.dsr-note{background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:9px;color:#475569;font-size:12px;line-height:1.9;margin-top:14px}@media(max-width:760px){.dsr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.dsr-card strong{font-size:15px}}`}</style>
     <div className="panel">
       <div className="panel-head"><div><h3>گزارش جامع روزانه و ماهانه دواخانه</h3><p>خریداری، فروشات، مصارف، دریافت‌ها، پرداخت‌ها و برگشتی‌ها</p></div><div className="head-actions"><button className="outline" onClick={()=>openReport(false)} disabled={!rows.length}><Eye size={15}/> نمایش</button><button className="outline" onClick={()=>openReport(true)} disabled={!rows.length}><Printer size={15}/> چاپ A4</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
-      <div className="dsr-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><div className="head-actions"><button className={mode==='daily'?'primary':'outline'} onClick={()=>setMode('daily')}><CalendarDays size={15}/> روزانه</button><button className={mode==='monthly'?'primary':'outline'} onClick={()=>setMode('monthly')}>ماهانه</button></div></div>
+      <div className="dsr-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><div className="head-actions"><button className={mode==='daily'?'primary':'outline'} onClick={()=>setMode('daily')}><CalendarDays size={15}/> روزانه</button><button className={mode==='monthly'?'primary':'outline'} onClick={()=>setMode('monthly')}>ماهانه</button><button className={mode==='yearly'?'primary':'outline'} onClick={()=>setMode('yearly')}>سالانه</button></div></div>
       {error&&<div className="alert error">{error}</div>}
       <div className="dsr-cards">
         <div className="dsr-card"><span>مجموع فروشات</span><strong>{fmtTotals(report.sales)}</strong></div>
@@ -91,7 +96,7 @@ export default function DailySummaryReport({orgId,branchId}) {
         <div className="dsr-card"><span>دریافت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashIn)}</strong></div>
         <div className="dsr-card"><span>پرداخت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashOut)}</strong></div>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':'ماه'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':mode==='monthly'?'ماه':'سال'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
         {rows.map((r,i)=><tr key={r.date}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
         {!rows.length&&<tr><td colSpan="10">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
       </tbody></table></div>
