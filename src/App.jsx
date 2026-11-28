@@ -307,13 +307,11 @@ export default function App() {
       if(!Number.isFinite(paid)||paid<0||paid>total)throw new Error('مبلغ پرداخت‌شده درست نیست.')
       if(form.payment_type==='partial'&&(paid<=0||paid>=total))throw new Error('در پرداخت قسمی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مجموع بل باشد.')
       const table=isPurchase?'purchases':'sales'
-      const {data:numberRows,error:numberError}=await supabase.from(table).select('invoice_no').eq('org_id',org.id).eq('branch_id',branchId)
+      const {data:nextInvoiceNo,error:numberError}=await supabase.rpc('next_document_number',{
+        p_branch_id:branchId,
+        p_document_type:isPurchase?'purchase':'sale'
+      })
       if(numberError)throw numberError
-      const lastNumber=(numberRows||[]).reduce((max,row)=>{
-        const value=String(row.invoice_no||'').trim()
-        return /^\d+$/.test(value)?Math.max(max,Number(value)):max
-      },0)
-      const nextInvoiceNo=String(lastNumber+1).padStart(2,'0')
       const head={
         org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
         [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
