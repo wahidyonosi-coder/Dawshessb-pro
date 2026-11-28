@@ -7,7 +7,8 @@ const firstDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 const dateOf=v=>String(v||'').slice(0,10)
-const total=(xs,field='total')=>xs.reduce((n,x)=>n+Number(x[field]||0),0)
+const totalsByCurrency=(xs,field='total')=>xs.reduce((a,x)=>{const k=x.currency||'AFN';a[k]=(a[k]||0)+Number(x[field]||0);return a},{})
+const fmtTotals=obj=>Object.entries(obj||{}).map(([c,n])=>fmt(n,c)).join(' · ')||'0 AFN'
 
 export default function DailySummaryReport({orgId,branchId}) {
   const [from,setFrom]=useState(firstDay())
@@ -39,28 +40,28 @@ export default function DailySummaryReport({orgId,branchId}) {
 
   const report=useMemo(()=>{
     const grouped={}
-    const add=(date,key,amount)=>{const d=dateOf(date);if(!grouped[d])grouped[d]={date:d,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,purchaseReturns:0,salesReturns:0};grouped[d][key]+=Number(amount||0)}
-    data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total))
-    data.sales.forEach(x=>add(x.sale_date,'sales',x.total))
+    const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,purchaseReturns:0,salesReturns:0};grouped[k][key]+=Number(amount||0)}
+    data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total,x.currency||'AFN'))
+    data.sales.forEach(x=>add(x.sale_date,'sales',x.total,x.currency||'AFN'))
     data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount))
-    data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount))
-    data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount))
+    data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount,x.currency||'AFN'))
+    data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount,x.currency||'AFN'))
     data.purchaseReturns.forEach(x=>add(x.return_date,'purchaseReturns',x.total))
     data.salesReturns.forEach(x=>add(x.return_date,'salesReturns',x.total))
     return {
-      days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)),
-      purchases:total(data.purchases),sales:total(data.sales),expenses:total(data.expenses,'amount'),
-      receipts:total(data.customerPayments,'amount'),payments:total(data.supplierPayments,'amount'),
+      days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency)),
+      purchases:totalsByCurrency(data.purchases),sales:totalsByCurrency(data.sales),expenses:total(data.expenses,'amount'),
+      receipts:totalsByCurrency(data.customerPayments,'amount'),payments:totalsByCurrency(data.supplierPayments,'amount'),
       purchaseReturns:total(data.purchaseReturns),salesReturns:total(data.salesReturns),
-      cashIn:total(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount'),
-      cashOut:total(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
+      cashIn:totalsByCurrency(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount'),
+      cashOut:totalsByCurrency(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
     }
   },[data])
 
   const rows=useMemo(()=>{
     if(mode==='daily')return report.days
     const groups={}
-    report.days.forEach(d=>{const k=d.date.slice(0,7);if(!groups[k])groups[k]={...d,date:k};else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])})
+    report.days.forEach(d=>{const k=d.date.slice(0,7)+'|'+d.currency;if(!groups[k])groups[k]={...d,date:d.date.slice(0,7)};else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])})
     return Object.values(groups)
   },[report,mode])
 
@@ -79,18 +80,19 @@ export default function DailySummaryReport({orgId,branchId}) {
       <div className="dsr-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><div className="head-actions"><button className={mode==='daily'?'primary':'outline'} onClick={()=>setMode('daily')}><CalendarDays size={15}/> روزانه</button><button className={mode==='monthly'?'primary':'outline'} onClick={()=>setMode('monthly')}>ماهانه</button></div></div>
       {error&&<div className="alert error">{error}</div>}
       <div className="dsr-cards">
-        <div className="dsr-card"><span>مجموع فروشات</span><strong>{fmt(report.sales)}</strong></div>
-        <div className="dsr-card"><span>مجموع خریداری</span><strong>{fmt(report.purchases)}</strong></div>
+        <div className="dsr-card"><span>مجموع فروشات</span><strong>{fmtTotals(report.sales)}</strong></div>
+        <div className="dsr-card"><span>مجموع خریداری</span><strong>{fmtTotals(report.purchases)}</strong></div>
         <div className="dsr-card"><span>مجموع مصارف</span><strong>{fmt(report.expenses)}</strong></div>
-        <div className="dsr-card"><span>دریافت از مشتریان</span><strong>{fmt(report.receipts)}</strong></div>
-        <div className="dsr-card"><span>پرداخت به فروشندگان</span><strong>{fmt(report.payments)}</strong></div>
+        <div className="dsr-card"><span>دریافت از مشتریان</span><strong>{fmtTotals(report.receipts)}</strong></div>
+        <div className="dsr-card"><span>پرداخت به فروشندگان</span><strong>{fmtTotals(report.payments)}</strong></div>
         <div className="dsr-card"><span>برگشت از فروش</span><strong>{fmt(report.salesReturns)}</strong></div>
         <div className="dsr-card"><span>برگشت به فروشنده</span><strong>{fmt(report.purchaseReturns)}</strong></div>
-        <div className="dsr-card"><span>خالص نقد ثبت‌شده</span><strong>{fmt(report.cashIn-report.cashOut)}</strong></div>
+        <div className="dsr-card"><span>دریافت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashIn)}</strong></div>
+        <div className="dsr-card"><span>پرداخت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashOut)}</strong></div>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':'ماه'}</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
-        {rows.map((r,i)=><tr key={r.date}><td>{i+1}</td><td><b>{r.date}</b></td><td>{fmt(r.sales)}</td><td>{fmt(r.purchases)}</td><td>{fmt(r.customerReceipts)}</td><td>{fmt(r.supplierPayments)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
-        {!rows.length&&<tr><td colSpan="9">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
+      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':'ماه'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
+        {rows.map((r,i)=><tr key={r.date}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
+        {!rows.length&&<tr><td colSpan="10">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
       </tbody></table></div>
       <div className="dsr-note">ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند. روش پرداخت برای مصارف و پرداخت اولیه بل‌های خرید و فروش در دیتابیس ثبت نشده است؛ بنابراین «خالص نقد ثبت‌شده» فقط دریافت‌ها و پرداخت‌هایی را نشان می‌دهد که روش آن‌ها صریحاً «نقد» ثبت شده باشد. این رقم موجودی واقعی صندوق نیست؛ برای محاسبه موجودی نقدی واقعی باید موجودی افتتاحیه صندوق و روش پرداخت مصارف نیز ثبت شود.</div>
     </div>
