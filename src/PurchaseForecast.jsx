@@ -8,7 +8,7 @@ const escapeHtml = v => String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&l
 
 export default function PurchaseForecast({orgId,branchId,warehouseId,products=[],stock=[],parties=[],onCreatePurchase}) {
  const [days,setDays]=useState(30),[rows,setRows]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
- const [asOf]=useState(today),[selected,setSelected]=useState({}),[recipientId,setRecipientId]=useState(''),[recipientPhone,setRecipientPhone]=useState('')
+ const [asOf]=useState(today),[selected,setSelected]=useState({}),[orderQty,setOrderQty]=useState({}),[recipientId,setRecipientId]=useState(''),[recipientPhone,setRecipientPhone]=useState('')
  useEffect(()=>{load()},[orgId,branchId,warehouseId,days,products,stock])
  async function load(){
   if(!orgId||!branchId)return
@@ -45,6 +45,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
 
  const selectableRows=rows
  const selectedRows=selectableRows.filter(r=>selected[r.id])
+ const quantityFor=r=>orderQty[r.id]!==undefined?Number(orderQty[r.id]):r.reorder
  const allSelected=selectableRows.length>0&&selectedRows.length===selectableRows.length
  function toggleAll(checked){setSelected(old=>{const next={...old};for(const row of selectableRows)next[row.id]=checked;return next})}
  function sendWhatsApp(){
@@ -53,13 +54,13 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   const rawPhone=(recipientPhone||contact?.phone||'').trim()
   const phone=rawPhone.replace(/[^0-9]/g,'').replace(/^0/,'93')
   if(!phone){alert('شماره واتساپ فروشنده یا مشتری را وارد یا انتخاب کنید.');return}
-  const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار پیشنهادی: ${money(r.reorder)} ${r.unit}`)
+  const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار سفارش: ${money(quantityFor(r))} ${r.unit}`)
   const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\n')
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer')
  }
  function showSelected(){
   if(!selectedRows.length)return
-  const body=selectedRows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+money(r.reorder)+' '+escapeHtml(r.unit)+'</td></tr>').join('')
+  const body=selectedRows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+money(quantityFor(r))+' '+escapeHtml(r.unit)+'</td></tr>').join('')
   const w=window.open('','_blank')
   if(!w){alert('اجازه بازشدن پنجره نمایش را بدهید.');return}
   w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>اجناس انتخاب‌شده</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#172033}h2{margin-bottom:8px}table{width:100%;border-collapse:collapse;margin-top:18px}th{background:#243b63;color:white}th,td{padding:10px;border:1px solid #d8dee9;text-align:right}</style></head><body><h2>فهرست اجناس انتخاب‌شده</h2><p>تعداد اجناس: '+selectedRows.length+'</p><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>مقدار پیشنهادی</th></tr></thead><tbody>'+body+'</tbody></table></body></html>')
@@ -99,12 +100,12 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
      <table>
       <thead><tr>
        <th><label className="inline-select"><input type="checkbox" aria-label="انتخاب همزمان همه اجناس پیشنهادی" checked={allSelected} disabled={!selectableRows.length} onChange={e=>toggleAll(e.target.checked)}/> همه</label></th>
-       <th>شماره</th><th>اسم جنس</th><th>فروش در دوره</th><th>موجودی فعلی</th><th>پوشش موجودی</th><th>پیشنهاد خرید ۳۰ روز</th>
+       <th>شماره</th><th>اسم جنس</th><th>فروش در دوره</th><th>موجودی فعلی</th><th>پوشش موجودی</th><th>مقدار سفارش</th>
       </tr></thead>
       <tbody>
        {rows.map((r,i)=><tr key={r.id}>
         <td><input type="checkbox" aria-label={'انتخاب '+r.name} checked={!!selected[r.id]} onChange={e=>setSelected(old=>({...old,[r.id]:e.target.checked}))}/></td>
-        <td>{i+1}</td><td><b>{r.name}</b></td><td>{money(r.sold)} {r.unit}</td><td>{money(r.current)} {r.unit}</td><td>{r.avg?money(r.cover)+' روز':'بدون فروش'}</td><td><b>{money(r.reorder)} {r.unit}</b></td>
+        <td>{i+1}</td><td><b>{r.name}</b></td><td>{money(r.sold)} {r.unit}</td><td>{money(r.current)} {r.unit}</td><td>{r.avg?money(r.cover)+' روز':'بدون فروش'}</td><td><input type="number" min="0" step="0.01" aria-label={'مقدار سفارش '+r.name} value={orderQty[r.id]??r.reorder} onChange={e=>setOrderQty(old=>({...old,[r.id]:e.target.value}))} style={{width:100}}/> <span>{r.unit}</span></td>
        </tr>)}
        {!rows.length&&<tr><td colSpan="7">{busy?'در حال محاسبه...':'برای این دوره فروش ثبت‌شده یا جنس کم‌موجودی پیدا نشد.'}</td></tr>}
       </tbody>
