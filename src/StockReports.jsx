@@ -1,0 +1,94 @@
+import { useEffect, useMemo, useState } from 'react'
+import { RefreshCw, Printer, Eye, Search, Package, CalendarDays, AlertTriangle } from 'lucide-react'
+import { supabase } from './supabase'
+
+const fmt = n => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0))
+const today = () => { const d=new Date(); return new Date(d.getFullYear(),d.getMonth(),d.getDate()) }
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+
+export default function StockReports({ orgId, branchId, warehouses=[], products=[], onRefresh }) {
+  const [tab,setTab]=useState('stock')
+  const [stockRows,setStockRows]=useState([])
+  const [batchRows,setBatchRows]=useState([])
+  const [search,setSearch]=useState('')
+  const [loading,setLoading]=useState(false)
+  const [error,setError]=useState('')
+  const [preview,setPreview]=useState(false)
+
+  async function load() {
+    if(!orgId || !branchId) return
+    setLoading(true); setError('')
+    const [stockResult,batchResult]=await Promise.all([
+      supabase.from('current_stock').select('warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',branchId),
+      supabase.from('product_batches').select('id,warehouse_id,product_id,batch_number,expiry_date,quantity').eq('org_id',orgId).eq('branch_id',branchId).gt('quantity',0).order('expiry_date',{ascending:true})
+    ])
+    if(stockResult.error || batchResult.error) {
+      setError(stockResult.error?.message || batchResult.error?.message || 'بارگذاری گزارش انجام نشد.')
+    } else {
+      setStockRows(stockResult.data||[])
+      setBatchRows(batchResult.data||[])
+    }
+    setLoading(false)
+  }
+  useEffect(()=>{load()},[orgId,branchId])
+
+  const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products])
+  const warehouseMap=useMemo(()=>new Map(warehouses.map(w=>[w.id,w])),[warehouses])
+  const stockMap=useMemo(()=>{
+    const map=new Map()
+    for(const row of stockRows) map.set(row.warehouse_id+'|'+row.product_id,Number(row.quantity||0))
+    return map
+  },[stockRows])
+  const stockReport=useMemo(()=>{
+    const rows=[]
+    for(const warehouse of warehouses) for(const product of products) {
+      const quantity=stockMap.get(warehouse.id+'|'+product.id)||0
+      rows.push({product,warehouse,quantity,min:Number(product.min_stock||0)})
+    }
+    return rows.filter(r=>(r.product.name+' '+r.warehouse.name).toLowerCase().includes(search.toLowerCase()))
+  },[warehouses,products,stockMap,search])
+  const lowReport=useMemo(()=>stockReport.filter(r=>r.quantity<=r.min),[stockReport])
+  const expiryReport=useMemo(()=>{
+    const now=today()
+    return batchRows.map(b=>{
+      const product=productMap.get(b.product_id)
+      const warehouse=warehouseMap.get(b.warehouse_id)
+      const expiry=b.expiry_date ? new Date(b.expiry_date+'T00:00:00') : null
+      const days=expiry ? Math.ceil((expiry-now)/86400000) : null
+      return {...b,product,warehouse,days}
+    }).filter(r=>r.product && r.expiry_date && (r.product.name+' '+(r.batch_number||'')+' '+(r.warehouse?.name||'')).toLowerCase().includes(search.toLowerCase()))
+  },[batchRows,productMap,warehouseMap,search])
+
+  const rows = tab==='stock' ? stockReport : tab==='expiry' ? expiryReport : lowReport
+  const title = tab==='stock' ? 'گزارش موجودی گدام' : tab==='expiry' ? 'گزارش تاریخ انقضای اجناس' : 'گزارش اجناس کم‌موجود و تمام‌شده'
+  const columns = tab==='stock'
+    ? ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
+    : tab==='expiry'
+      ? ['شماره','اسم جنس','گدام','شماره بچ','تاریخ انقضا','مقدار','وضعیت']
+      : ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
+  const tableRows = rows.map((r,i)=>tab==='expiry'
+    ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',r.expiry_date,fmt(r.quantity),r.days<0?'منقضی‌شده':r.days<=90?'نزدیک به انقضا':'دارای اعتبار']
+    : [i+1,r.product.name,r.warehouse.name,fmt(r.quantity),fmt(r.min),r.quantity<=0?'تمام‌شده':r.quantity<=r.min?'کم‌موجود':'موجود'])
+
+  function openReport(printNow=false) {
+    const w=window.open('','_blank')
+    if(!w){alert('اجازه بازشدن پنجره نمایش و چاپ را بدهید.');return}
+    const body=tableRows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')
+    const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;color:#172033;padding:8px}h2{text-align:center;margin:0 0 8px}.meta{text-align:center;color:#555;margin-bottom:18px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #aab2bf;padding:8px;text-align:right;font-size:12px}th{background:#eef2f7}.sum{margin-top:14px;text-align:left;font-weight:bold}</style></head><body><h2>'+esc(title)+'</h2><div class="meta">تاریخ گزارش: '+esc(new Date().toLocaleDateString('en-GB'))+'</div><table><thead><tr>'+columns.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table><div class="sum">تعداد ردیف‌ها: '+rows.length+'</div><script>window.onload=function(){'+(printNow?'window.print();':'')+'}<\\/script></body></html>'
+    w.document.write(html);w.document.close()
+  }
+
+  return <div className="panel">
+    <div className="panel-head"><div><h3>گزارش موجودی و انقضای اجناس</h3><p>گزارش تمام گدام‌های این شعبه</p></div><div className="head-actions"><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button><button className="outline" onClick={()=>openReport(false)}><Eye size={15}/> نمایش</button><button className="primary" onClick={()=>openReport(true)}><Printer size={15}/> چاپ A4</button></div></div>
+    <div className="head-actions" style={{flexWrap:'wrap',marginBottom:16}}>
+      <button className={tab==='stock'?'primary':'outline'} onClick={()=>setTab('stock')}><Package size={15}/> موجودی تمام گدام‌ها</button>
+      <button className={tab==='expiry'?'primary':'outline'} onClick={()=>setTab('expiry')}><CalendarDays size={15}/> تاریخ انقضا</button>
+      <button className={tab==='low'?'primary':'outline'} onClick={()=>setTab('low')}><AlertTriangle size={15}/> کم‌موجود / تمام‌شده</button>
+    </div>
+    <div className="search-box" style={{maxWidth:420,marginBottom:14}}><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی جنس، گدام یا شماره بچ..."/></div>
+    {error&&<div className="alert error">{error}</div>}
+    {loading&&<p>در حال بارگذاری گزارش...</p>}
+    {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{rows.length} ردیف</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
+    {preview&&<div className="alert">نمایش گزارش آماده است.</div>}
+  </div>
+}
