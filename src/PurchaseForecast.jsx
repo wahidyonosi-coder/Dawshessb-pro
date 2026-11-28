@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { Printer, RefreshCw, Eye } from 'lucide-react'
+import { Printer, RefreshCw, Eye, MessageCircle } from 'lucide-react'
 
 const today = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') }
 const money = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))
@@ -8,7 +8,7 @@ const escapeHtml = v => String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&l
 
 export default function PurchaseForecast({orgId,branchId,warehouseId,products=[],stock=[],parties=[],onCreatePurchase}) {
  const [days,setDays]=useState(30),[rows,setRows]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
- const [asOf]=useState(today),[selected,setSelected]=useState({})
+ const [asOf]=useState(today),[selected,setSelected]=useState({}),[recipientId,setRecipientId]=useState(''),[recipientPhone,setRecipientPhone]=useState('')
  useEffect(()=>{load()},[orgId,branchId,warehouseId,days,products,stock])
  async function load(){
   if(!orgId||!branchId)return
@@ -47,6 +47,16 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
  const selectedRows=selectableRows.filter(r=>selected[r.id])
  const allSelected=selectableRows.length>0&&selectedRows.length===selectableRows.length
  function toggleAll(checked){setSelected(old=>{const next={...old};for(const row of selectableRows)next[row.id]=checked;return next})}
+ function sendWhatsApp(){
+  if(!selectedRows.length){alert('لطفاً حداقل یک جنس را انتخاب کنید.');return}
+  const contact=parties.find(p=>p.id===recipientId)
+  const rawPhone=(recipientPhone||contact?.phone||'').trim()
+  const phone=rawPhone.replace(/[^0-9]/g,'').replace(/^0/,'93')
+  if(!phone){alert('شماره واتساپ فروشنده یا مشتری را وارد یا انتخاب کنید.');return}
+  const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار پیشنهادی: ${money(r.reorder)} ${r.unit}`)
+  const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\\n')
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer')
+ }
  function showSelected(){
   if(!selectedRows.length)return
   const body=selectedRows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+money(r.reorder)+' '+escapeHtml(r.unit)+'</td></tr>').join('')
@@ -100,8 +110,22 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
       </tbody>
      </table>
     </div>
-    <div className="head-actions">
-     <button className="outline" disabled={!selectedRows.length} onClick={showSelected}><Eye size={15}/> نمایش {selectedRows.length} جنس انتخاب‌شده</button>
+    <div className="forecast-share">
+     <div className="forecast-recipient">
+      <label>ارسال سفارش به
+       <select value={recipientId} onChange={e=>{setRecipientId(e.target.value);const p=parties.find(x=>x.id===e.target.value);setRecipientPhone(p?.phone||'')}}>
+        <option value="">انتخاب فروشنده یا مشتری</option>
+        {parties.filter(p=>['supplier','customer','both'].includes(p.party_type)).map(p=><option key={p.id} value={p.id}>{p.name} — {p.party_type==='supplier'?'فروشنده':p.party_type==='customer'?'مشتری':'فروشنده و مشتری'}</option>)}
+       </select>
+      </label>
+      <label>شماره واتساپ
+       <input type="tel" dir="ltr" value={recipientPhone} onChange={e=>setRecipientPhone(e.target.value)} placeholder="مثلاً 07XXXXXXXX" />
+      </label>
+     </div>
+     <div className="head-actions">
+      <button className="outline" disabled={!selectedRows.length} onClick={showSelected}><Eye size={15}/> نمایش {selectedRows.length} جنس انتخاب‌شده</button>
+      <button className="primary" disabled={!selectedRows.length} onClick={sendWhatsApp}><MessageCircle size={15}/> ارسال انتخاب‌شده‌ها با واتساپ</button>
+     </div>
     </div>
     <div className="cash-note">توجه: این پیشنهاد، ابزار کمکی برای برنامه‌ریزی است؛ خرید خودکار انجام نمی‌دهد. محاسبه بر اساس تعداد ثبت‌شده در اقلام فروش است و برگشتی‌ها، زمان تأمین فروشنده و تغییرات فصلی را فعلاً در نظر نمی‌گیرد. موجودی مربوط به گدام انتخاب‌شده است.</div>
    </div>
