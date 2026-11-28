@@ -8,8 +8,9 @@ import {
 import { supabase, configReady } from './supabase'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
-const today = () => new Date().toISOString().slice(0,10)
-const monthStart = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10)
+const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
+const today = () => localDate(new Date())
+const monthStart = () => localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const errText = e => e?.message || 'عملیات انجام نشد. دوباره کوشش کنید.'
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
@@ -100,17 +101,18 @@ export default function App() {
       const {data:ws,error:wErr}=await supabase.from('warehouses').select('id,name,branch_id').eq('org_id',member.org_id).eq('branch_id',chosen).eq('is_active',true).order('name')
       if(wErr)throw wErr
       setWarehouses(ws||[])
-      if(!warehouseId || !(ws||[]).some(w=>w.id===warehouseId))setWarehouseId(ws?.[0]?.id||'')
-      await loadData(member.org_id,chosen)
+      const chosenWarehouse = warehouseId && (ws||[]).some(w=>w.id===warehouseId) ? warehouseId : ws?.[0]?.id || ''
+      if(chosenWarehouse!==warehouseId) setWarehouseId(chosenWarehouse)
+      await loadData(member.org_id,chosen,chosenWarehouse)
     } catch(e){setError(errText(e))}
     setBusy(false)
   }
-  async function loadData(orgId=org?.id, br=branchId) {
+  async function loadData(orgId=org?.id, br=branchId, wh=warehouseId) {
     if(!orgId||!br)return
     const results=await Promise.all([
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
       supabase.from('parties').select('id,name,party_type,phone,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
-      supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',warehouseId),
+      wh ? supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',wh) : Promise.resolve({data:[],error:null}),
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
       supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
@@ -136,7 +138,7 @@ export default function App() {
   const currentTitle=nav.find(n=>n.id===page)?.label||'داشبورد'
 
   async function saveProduct(e) {
-    e.preventDefault(); if(!productForm.name.trim())return
+    e.preventDefault(); if(saving||!productForm.name.trim())return
     setSaving(true);setError('')
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
     delete payload.id
@@ -146,7 +148,7 @@ export default function App() {
     setSaving(false)
   }
   async function saveParty(e) {
-    e.preventDefault();if(!partyForm.name.trim())return
+    e.preventDefault();if(saving||!partyForm.name.trim())return
     setSaving(true);setError('')
     const {error}=await supabase.from('parties').insert({...partyForm,org_id:org.id,branch_id:branchId,name:partyForm.name.trim(),opening_balance:0})
     if(error)setError(errText(error));else{setNotice('طرف حساب ثبت شد.');setModal('');setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
@@ -155,7 +157,7 @@ export default function App() {
   function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
   function resetTransaction(kind){setLines([blankLine()]);if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN'});setModal(kind)}
   async function addQuickProduct(e) {
-    e.preventDefault();setSaving(true)
+    e.preventDefault();if(saving)return;setSaving(true)
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
     const {data,error}=await supabase.from('products').insert(payload).select('id').single()
     if(error)setError(errText(error))
@@ -165,9 +167,11 @@ export default function App() {
   function kindPrice(id){const p=products.find(x=>x.id===id);return p?.purchase_price||0}
   async function saveTransaction(kind,e) {
     e.preventDefault()
+    if(saving)return
     if(!warehouseId){setError('لطفاً گدام را انتخاب کنید.');return}
     const valid=lines.filter(l=>l.product_id&&Number(l.quantity)>0&&Number(l.unit_price)>=0)
     if(!valid.length){setError('حداقل یک جنس با مقدار درست اضافه کنید.');return}
+    if(valid.some(l=>!Number.isFinite(Number(l.quantity))||!Number.isFinite(Number(l.unit_price))||!Number.isFinite(Number(l.discount||0))||Number(l.discount||0)>Number(l.quantity)*Number(l.unit_price))){setError('مقدار، قیمت یا تخفیف یکی از اجناس درست نیست.');return}
     if(kind==='purchase'&&valid.some(l=>!l.batch_number.trim()||!l.expiry_date)){setError('برای هر جنس، شماره بچ و تاریخ انقضا ضروری است.');return}
     setSaving(true);setError('')
     try {
@@ -192,8 +196,9 @@ export default function App() {
       }))
       const {error:itemError}=await supabase.from(isPurchase?'purchase_items':'sale_items').insert(items)
       if(itemError)throw itemError
-      const {error:postError}=await supabase.from(table).update({status:'posted'}).eq('id',doc.id).eq('status','draft')
+      const {data:posted,error:postError}=await supabase.from(table).update({status:'posted'}).eq('id',doc.id).eq('status','draft').select('id,status').single()
       if(postError)throw postError
+      if(!posted || posted.status!=='posted') throw new Error('سند به حالت ثبت‌شده تغییر نکرد. موجودی تغییر نکرده است.')
       setNotice(isPurchase?'خریداری ثبت و به موجودی اضافه شد.':'فروش ثبت و از موجودی کسر شد.')
       setModal('');setLines([blankLine()]);await loadData()
     } catch(e) {setError('سند ذخیره نشد: '+errText(e)+ ' اگر سند پیش‌نویس ساخته شده باشد، تا بررسی بعدی آن را دوباره ثبت نکنید.')}
