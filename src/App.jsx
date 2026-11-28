@@ -34,7 +34,7 @@ const nav = [
   { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
   { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
   { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
-  { id:'purchase-forecast', label:'پیش‌بینی خرید', icon:ShoppingCart }
+  { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart }
 ]
 
 function Field({label, children}) {
