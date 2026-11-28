@@ -31,6 +31,13 @@ export default function ProfitLoss({orgId,branchId}) {
       for(const r of [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes])if(r.error)throw r.error
       const sales=salesRes.data||[], salesReturns=salesReturnsRes.data||[], purchaseReturns=purchaseReturnsRes.data||[], expenses=expensesRes.data||[]
       const saleIds=sales.map(x=>x.id), returnIds=salesReturns.map(x=>x.id)
+      const missingSaleIds=[...new Set(salesReturns.map(x=>x.sale_id).filter(id=>id&&!saleIds.includes(id)))]
+      let oldSales=[]
+      if(missingSaleIds.length){
+        const {data:d,error:e}=await supabase.from('sales').select('id,currency,exchange_rate').in('id',missingSaleIds)
+        if(e)throw e
+        oldSales=d||[]
+      }
       const allSales=[...sales,...oldSales]
       const allSaleIds=allSales.map(x=>x.id)
       let saleItems=[], allocations=[], saleReturnItems=[], returnPurchases=[], allocationPurchaseItems=[], costPurchases=[]
@@ -64,14 +71,6 @@ export default function ProfitLoss({orgId,branchId}) {
         returnPurchases=d||[]
         costPurchases=d||[]
       }
-      const missingSaleIds=[...new Set(salesReturns.map(x=>x.sale_id).filter(id=>id&&!saleIds.includes(id)))]
-      let oldSales=[]
-      if(missingSaleIds.length){
-        const {data:d,error:e}=await supabase.from('sales').select('id,currency,exchange_rate').in('id',missingSaleIds)
-        if(e)throw e
-        oldSales=d||[]
-      }
-      const allSales=[...sales,...oldSales]
       const saleById=new Map(allSales.map(x=>[x.id,x]))
       const purchaseById=new Map(costPurchases.map(x=>[x.id,x]))
       const purchaseItemById=new Map(allocationPurchaseItems.map(x=>[x.id,x]))
@@ -124,8 +123,7 @@ export default function ProfitLoss({orgId,branchId}) {
     w.document.close()
   }
 
-  const afn=data?.groups.find(g=>g.currency==='AFN')
-  return <div className="stack">
+    return <div className="stack">
     <style>{`
       .pl-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
       .pl-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}
