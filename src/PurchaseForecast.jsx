@@ -60,10 +60,10 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   const isPurchase=type==='purchase'
   const party=parties.find(p=>p.id===(isPurchase?supplierId:customerId))
   const lines=[isPurchase?'سلام، لطفاً سفارش خرید اجناس زیر را بررسی کنید:':'سلام، سفارش اجناس درخواستی شما به شرح زیر است:',party?.name?(isPurchase?'فروشنده: ':'خریدار: ')+party.name:'','شعبه: '+(branchId||''),...selectedRows.map((r,i)=>(i+1)+'. '+r.name+' — مقدار: '+money(r.reorder)+' '+r.unit),'تعداد اجناس: '+selectedRows.length].filter(Boolean)
-  let phone=String(party?.phone||'').replace(/\\D/g,'')
+  let phone=String(party?.phone||'').replace(/\D/g,'')
   if(phone.startsWith('0'))phone='93'+phone.slice(1)
   else if(phone.length===9)phone='93'+phone
-  const url='https://wa.me/'+phone+'?text='+encodeURIComponent(lines.join('\\n'))
+  const url='https://wa.me/'+phone+'?text='+encodeURIComponent(lines.join('\n'))
   window.open(url,'_blank','noopener,noreferrer')
  }
  const urgent=rows.filter(r=>r.avg>0&&r.cover!==null&&r.cover<7).length
