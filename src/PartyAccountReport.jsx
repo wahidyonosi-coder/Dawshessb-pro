@@ -15,6 +15,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
   const [rows,setRows]=useState([])
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const [whatsAppTarget,setWhatsAppTarget]=useState(null)
 
   const load=useCallback(async()=>{
     if(!orgId||!branchId)return
@@ -148,10 +149,11 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
         <div className="pl-card"><span>تعداد معاملات در دوره</span><strong>{report.periodCount}</strong></div>
       </div>
       <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>افزایش حساب دوره</th><th>کاهش حساب دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
-        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'طلب دواخانه':'پیش‌پرداخت'}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>openPartyStatement(g)}><Eye size={13}/> نمایش صورت‌حساب</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>sendCustomerWhatsApp(g,'summary')}><MessageCircle size={13}/> جمع باقی</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>sendCustomerWhatsApp(g,'receipts')}><MessageCircle size={13}/> رسیدها</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>sendCustomerWhatsApp(g,'balance')}><MessageCircle size={13}/> صرف باقی</button></div></td></tr>})}
+        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'طلب دواخانه':'پیش‌پرداخت'}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>openPartyStatement(g)}><Eye size={13}/> نمایش صورت‌حساب</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>setWhatsAppTarget(g)}><MessageCircle size={13}/> ارسال با واتساپ</button></div></td></tr>})}
         {!report.groups.length&&<tr><td colSpan="7">برای این بازه معامله‌ای ثبت نشده است.</td></tr>}
       </tbody></table></div>
       <div className="pl-note">در حساب مشتری، افزایش حساب نشان‌دهندهٔ فروش و کاهش حساب نشان‌دهندهٔ پول دریافت‌شده است. در حساب فروشنده، افزایش حساب نشان‌دهندهٔ خرید و کاهش حساب نشان‌دهندهٔ پول پرداخت‌شده است. ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند.</div>
     </div>
+    {whatsAppTarget&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setWhatsAppTarget(null)}}><section className="modal"><header className="modal-head"><h3>ارسال صورت‌حساب با واتساپ</h3><button className="icon-btn" onClick={()=>setWhatsAppTarget(null)}>×</button></header><p style={{margin:'0 0 14px',color:'#64748b'}}>نوع پیام برای {whatsAppTarget.party?.name||'طرف حساب'} را انتخاب کنید:</p><div style={{display:'grid',gap:9}}><button className="outline" onClick={()=>{sendCustomerWhatsApp(whatsAppTarget,'summary');setWhatsAppTarget(null)}}>جمع باقی حساب</button><button className="outline" onClick={()=>{sendCustomerWhatsApp(whatsAppTarget,'receipts');setWhatsAppTarget(null)}}>رسیدها</button><button className="outline" onClick={()=>{sendCustomerWhatsApp(whatsAppTarget,'balance');setWhatsAppTarget(null)}}>صرف باقی</button><button className="outline" onClick={()=>setWhatsAppTarget(null)}>لغو</button></div></section></div>}
   </div>
 }
