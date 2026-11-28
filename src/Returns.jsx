@@ -22,6 +22,8 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
   const [reason,setReason]=useState('')
   const [detail,setDetail]=useState(null)
   const [detailItems,setDetailItems]=useState([])
+  const [returnPayments,setReturnPayments]=useState([])
+  const [paymentForm,setPaymentForm]=useState({payment_date:dateToday(),payment_method:'cash',amount:''})
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
@@ -113,6 +115,28 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
       enriched=enriched.map(x=>({...x,returnUnitPrice:Number(x.unit_cost||0),returnLineTotal:Number(x.line_total||0)}))
     }
     setDetailItems(enriched)
+    const {data:payRows,error:payError}=await supabase.from('return_payments').select('id,payment_date,payment_method,amount,currency,description').eq('return_kind',kind).eq('return_id',doc.id).order('payment_date',{ascending:false})
+    if(payError){setError(payError.message);return}
+    setReturnPayments(payRows||[])
+    setPaymentForm({payment_date:dateToday(),payment_method:'cash',amount:''})
+  }
+
+  async function saveReturnPayment(e){
+    e.preventDefault();setError('')
+    if(!detail)return
+    const bill=billFor(detail)
+    const amount=Number(paymentForm.amount)
+    const already=returnPayments.reduce((n,p)=>n+Number(p.amount||0),0)
+    const remaining=Math.max(0,Number(detail.total||0)-already)
+    if(!Number.isFinite(amount)||amount<=0||amount>remaining){setError('مبلغ باید بیشتر از صفر و حداکثر برابر باقی‌مانده برگشتی باشد.');return}
+    setBusy(true)
+    const {error:insertError}=await supabase.from('return_payments').insert({org_id:orgId,branch_id:branchId,return_kind:detail.kind,return_id:detail.id,payment_date:paymentForm.payment_date,payment_method:paymentForm.payment_method,amount,currency:bill?.currency||'AFN',description:paymentForm.payment_method==='cash'?'پرداخت نقدی برگشتی':paymentForm.payment_method==='bank'?'پرداخت بانکی برگشتی':'حواله برگشتی'})
+    if(insertError)setError(insertError.message||'ثبت پرداخت برگشتی انجام نشد.')
+    else{
+      const {data:rows,error:loadError}=await supabase.from('return_payments').select('id,payment_date,payment_method,amount,currency,description').eq('return_kind',detail.kind).eq('return_id',detail.id).order('payment_date',{ascending:false})
+      if(loadError)setError(loadError.message);else{setReturnPayments(rows||[]);setPaymentForm({payment_date:dateToday(),payment_method:'cash',amount:''});setNotice('پرداخت برگشتی ثبت شد.')}
+    }
+    setBusy(false)
   }
 
   function printReturn(doc,items){
@@ -140,7 +164,7 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
       {error&&<div className="alert error">{error}</div>}
       <div className="form-actions"><button className="primary" disabled={busy||!sourceItems.length} onClick={submitReturn}><RotateCcw size={15}/> ثبت برگشتی</button></div>
     </div>}
-    {detail&&<div className="panel"><div className="panel-head"><div><h3>جزئیات برگشتی {(detail.kind==='purchase'?'خرید':'فروش')}</h3><p>شماره {(detail.kind==='purchase'?'PR-':'SR-')+detail.id.slice(0,6).toUpperCase()} · {detail.reason}</p></div><button className="outline" onClick={()=>setDetail(null)}>بستن</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>{detailItems.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{productName(x.product_id)}</td><td>{x.quantity} × {Number(x.returnUnitPrice??x.unit_cost??0)}</td><td>{money(x.returnLineTotal??x.line_total??Number(x.quantity)*Number(x.unit_cost),(billFor(detail)||{}).currency||'AFN')}</td></tr>)}</tbody></table></div><div className="form-actions"><button className="primary" onClick={()=>printReturn(detail,detailItems)}><Printer size={15}/> چاپ A4</button></div></div>}
+    {detail&&<div className="panel"><div className="panel-head"><div><h3>جزئیات برگشتی {(detail.kind==='purchase'?'خرید':'فروش')}</h3><p>شماره {(detail.kind==='purchase'?'PR-':'SR-')+detail.id.slice(0,6).toUpperCase()} · {detail.reason}</p></div><button className="outline" onClick={()=>setDetail(null)}>بستن</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>{detailItems.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{productName(x.product_id)}</td><td>{x.quantity} × {Number(x.returnUnitPrice??x.unit_cost??0)}</td><td>{money(x.returnLineTotal??x.line_total??Number(x.quantity)*Number(x.unit_cost),(billFor(detail)||{}).currency||'AFN')}</td></tr>)}</tbody></table></div><div className="panel-head" style={{marginTop:18}}><div><h3>پرداخت / استرداد پول</h3><p>پرداخت‌ها می‌توانند نقدی، بانکی یا حواله و به‌صورت قسمی ثبت شوند.</p></div></div><div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>روش</th><th>مبلغ</th><th>تفصیلات</th></tr></thead><tbody>{returnPayments.map(p=><tr key={p.id}><td>{String(p.payment_date||'').slice(0,10)}</td><td>{p.payment_method==='cash'?'نقدی':p.payment_method==='bank'?'بانکی':'حواله'}</td><td>{money(p.amount,p.currency)}</td><td>{p.description||'—'}</td></tr>)}{!returnPayments.length&&<tr><td colSpan="4">تا هنوز پرداختی ثبت نشده است.</td></tr>}</tbody></table></div><form onSubmit={saveReturnPayment} className="form-grid" style={{marginTop:12}}><label className="field"><span>تاریخ پرداخت</span><input type="date" value={paymentForm.payment_date} onChange={e=>setPaymentForm(v=>({...v,payment_date:e.target.value}))} required/></label><label className="field"><span>روش پرداخت</span><select value={paymentForm.payment_method} onChange={e=>setPaymentForm(v=>({...v,payment_method:e.target.value}))}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></label><label className="field"><span>مبلغ پرداخت</span><input type="number" min="0.01" step="0.01" max={Math.max(0,Number(detail.total||0)-returnPayments.reduce((n,p)=>n+Number(p.amount||0),0))} value={paymentForm.amount} onChange={e=>setPaymentForm(v=>({...v,amount:e.target.value}))} required/></label><div className="form-actions"><button className="primary" disabled={busy||returnPayments.reduce((n,p)=>n+Number(p.amount||0),0)>=Number(detail.total||0)}><Plus size={15}/> ثبت پرداخت</button><button type="button" className="outline" onClick={()=>printReturn(detail,detailItems)}><Printer size={15}/> چاپ A4</button></div></form></div>
     {notice&&<div className="alert success">{notice}</div>}
     {error&&!showForm&&<div className="alert error">{error}</div>}
   </div>
