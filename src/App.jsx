@@ -63,7 +63,7 @@ export default function App() {
   const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
   const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
   const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'})
-  const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN'})
+  const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',payment_type:'cash',paid_amount:''})
   const blankLine=()=>({product_id:'',quantity:'1',unit_price:'0',discount:'0',batch_number:'',expiry_date:''})
   const [lines,setLines]=useState([blankLine()])
   const [quickProduct,setQuickProduct]=useState(false)
@@ -157,7 +157,7 @@ export default function App() {
     setSaving(false)
   }
   function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
-  function resetTransaction(kind){setLines([blankLine()]);if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN'});setModal(kind)}
+  function resetTransaction(kind){setLines([blankLine()]);if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',payment_type:'cash',paid_amount:''});setModal(kind)}
   async function addQuickProduct(e) {
     e.preventDefault();if(saving)return;setSaving(true)
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
@@ -179,12 +179,16 @@ export default function App() {
     try {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
       const total=valid.reduce((a,l)=>a+Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),0)
+      const paid=isPurchase?0:(form.payment_type==='cash'?total:form.payment_type==='credit'?0:Number(form.paid_amount||0))
+      if(!isPurchase&&form.payment_type!=='cash'&&!form.customer_id)throw new Error('برای فروش نسیه یا قسمی، مشتری را انتخاب کنید تا بدهی او ثبت شود.')
+      if(!isPurchase&&(!Number.isFinite(paid)||paid<0||paid>total))throw new Error('مبلغ پرداخت‌شده درست نیست.')
+      if(!isPurchase&&form.payment_type==='partial'&&(paid<=0||paid>=total))throw new Error('در فروش قسمی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مجموع بل باشد.')
       const table=isPurchase?'purchases':'sales'
       const head={
         org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
         [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
         invoice_no:form.invoice_no.trim()||((isPurchase?'PUR-':'SAL-')+Date.now()),
-        currency:form.currency,exchange_rate:1,total,paid:0,
+        currency:form.currency,exchange_rate:1,total,paid,
         [isPurchase?'purchase_date':'sale_date']:form[isPurchase?'purchase_date':'sale_date'],
         status:'draft'
       }
@@ -408,6 +412,7 @@ export default function App() {
         <Field label={modal==='purchase'?'فروشنده':'مشتری'}><select value={modal==='purchase'?purchaseForm.supplier_id:saleForm.customer_id} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,supplier_id:e.target.value}):setSaleForm({...saleForm,customer_id:e.target.value})}><option value="">نقدی / بدون طرف حساب</option>{parties.filter(p=>modal==='purchase'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)).map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
         <Field label="شماره بل"><input value={modal==='purchase'?purchaseForm.invoice_no:saleForm.invoice_no} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,invoice_no:e.target.value}):setSaleForm({...saleForm,invoice_no:e.target.value})} placeholder="خودکار در صورت خالی بودن"/></Field>
         <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field><Field label="ارز سند"><select value={modal==='purchase'?purchaseForm.currency:saleForm.currency} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,currency:e.target.value}):setSaleForm({...saleForm,currency:e.target.value})}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></Field>
+        {modal==='sale'&&<><Field label="نوع پرداخت"><select value={saleForm.payment_type} onChange={e=>setSaleForm({...saleForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?saleForm.paid_amount:''})}><option value="cash">نقدی</option><option value="credit">نسیه</option><option value="partial">پرداخت قسمی</option></select></Field>{saleForm.payment_type==='partial'&&<Field label="مبلغ پرداخت‌شده"><input type="number" min="0.01" step="0.01" value={saleForm.paid_amount} onChange={e=>setSaleForm({...saleForm,paid_amount:e.target.value})} placeholder="مبلغ دریافت‌شده"/></Field>}</>}
       </div>
       <div className="lines-head"><h4>اجناس سند</h4><button type="button" className="outline small" onClick={()=>setLines([...lines,blankLine()])}><Plus size={15}/> افزودن جنس</button></div>
       <div className="line-list">{lines.map((l,i)=><div className="line-row" key={i}>
@@ -419,7 +424,7 @@ export default function App() {
         <button type="button" className="remove-line icon-btn" onClick={()=>setLines(lines.length>1?lines.filter((_,n)=>n!==i):[blankLine()])}><X size={17}/></button>
       </div>)}</div>
       <div className="quick-add"><button type="button" className="text-btn" onClick={()=>{setProductForm({...productForm,name:'',purchase_price:'0',sale_price:'0'});setQuickProduct(true)}}><Plus size={15}/> جنس در فهرست نیست؟ افزودن سریع جنس جدید</button></div>
-      <div className="transaction-total"><span>مجموع سند</span><strong>{money(lineTotal,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>
+      <div className="transaction-total"><span>مجموع سند</span><strong>{money(lineTotal,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>{modal==='sale'&&<div className="transaction-total"><span>مبلغ پرداختی</span><strong>{money(saleForm.payment_type==='cash'?lineTotal:saleForm.payment_type==='credit'?0:Number(saleForm.paid_amount||0),saleForm.currency)}</strong><span>باقی‌مانده نسیه</span><strong>{money(Math.max(0,lineTotal-(saleForm.payment_type==='cash'?lineTotal:saleForm.payment_type==='credit'?0:Number(saleForm.paid_amount||0))),saleForm.currency)}</strong></div>}
       <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت سند...':modal==='purchase'?'ثبت خرید و افزایش موجودی':'ثبت فروش و کاهش موجودی'}</button></div>
     </form></Modal>}
     {quickProduct&&<Modal title="افزودن سریع جنس جدید" onClose={()=>setQuickProduct(false)}><form className="form-grid" onSubmit={addQuickProduct}><Field label="نام جنس *"><input required value={productForm.name} onChange={e=>setProductForm({...productForm,name:e.target.value})}/></Field><Field label="نام جنریک"><input value={productForm.generic_name} onChange={e=>setProductForm({...productForm,generic_name:e.target.value})}/></Field><Field label="دوز"><input value={productForm.strength} onChange={e=>setProductForm({...productForm,strength:e.target.value})}/></Field><Field label="شکل دوا"><select value={productForm.dosage_form} onChange={e=>setProductForm({...productForm,dosage_form:e.target.value})}>{['قرص','کپسول','شربت','سسپنشن','قطره','کریم','پماد','ویال','امپول','سیروم','سایر'].map(x=><option>{x}</option>)}</select></Field><Field label="قیمت خرید"><input type="number" min="0" value={productForm.purchase_price} onChange={e=>setProductForm({...productForm,purchase_price:e.target.value})}/></Field><Field label="قیمت فروش"><input type="number" min="0" value={productForm.sale_price} onChange={e=>setProductForm({...productForm,sale_price:e.target.value})}/></Field><div className="form-actions"><button type="button" className="outline" onClick={()=>setQuickProduct(false)}>انصراف</button><button className="primary" disabled={saving}>ثبت و برگشت به سند</button></div></form></Modal>}
