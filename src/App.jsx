@@ -3,9 +3,10 @@ import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart,
-  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2
+  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
+import Returns from './Returns'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -17,6 +18,7 @@ const nav = [
   { id:'products', label:'فهرست اجناس', icon:Package },
   { id:'purchases', label:'بیل خرید', icon:ShoppingCart },
   { id:'sales', label:'بیل فروش', icon:ShoppingBag },
+  { id:'returns', label:'برگشتی‌های خرید و فروش', icon:RotateCcw },
   { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
   { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
   { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
@@ -448,6 +450,7 @@ export default function App() {
         )}
         {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} products={products} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} products={products} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='returns'&&<Returns orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} parties={parties} onRefresh={()=>loadData()} />}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
