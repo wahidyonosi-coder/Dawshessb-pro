@@ -64,6 +64,7 @@ export default function App() {
   const [customerBills,setCustomerBills]=useState([])
   const [customerPayments,setCustomerPayments]=useState([])
   const [expenses,setExpenses]=useState([])
+  const [selectedExpense,setSelectedExpense]=useState(null)
   const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:''})
   const [customerReceiptForm,setCustomerReceiptForm]=useState({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
@@ -200,7 +201,9 @@ export default function App() {
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
     const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
-    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>رسید مصرف</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111;max-width:700px;margin:auto}h2{text-align:center;margin-bottom:30px}.row{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:12px 0}.amount{font-size:22px;font-weight:bold;margin-top:24px;text-align:left}</style></head><body><h2>رسید مصرف دواخانه</h2><div class="row"><b>شماره رسید</b><span>'+safe(expense.id.slice(0,8))+'</span></div><div class="row"><b>تاریخ</b><span>'+safe(expense.expense_date)+'</span></div><div class="row"><b>نوع مصرف</b><span>'+safe(expense.category)+'</span></div><div class="row"><b>شرح</b><span>'+safe(expense.description||'—')+'</span></div><div class="amount">مبلغ: '+safe(money(expense.amount,'AFN'))+'</div><script>window.onload=function(){window.print()}<\\/script></body></html>')
+    const index=expenses.findIndex(x=>x.id===expense.id)+1
+    const details=[expense.expense_date,expense.description].filter(Boolean).join(' - ')||'—'
+    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>رسید مصرف</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111;max-width:800px;margin:auto}h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #777;padding:12px;text-align:right}.total{font-size:20px;font-weight:bold;margin-top:22px}</style></head><body><h2>رسید مصرف دواخانه</h2><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody><tr><td>'+index+'</td><td>'+safe(expense.category)+'</td><td>'+safe(details)+'</td><td>'+safe(money(expense.amount,'AFN'))+'</td></tr></tbody></table><p class="total">مبلغ مجموعی: '+safe(money(expense.amount,'AFN'))+'</p><script>window.onload=function(){window.print()}<\\/script></body></html>')
     w.document.close()
   }
   function printExpenseList(){
@@ -208,8 +211,8 @@ export default function App() {
     if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
     const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
     const total=expenses.reduce((sum,x)=>sum+Number(x.amount||0),0)
-    const rows=expenses.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(x.expense_date)+'</td><td>'+safe(x.category)+'</td><td>'+safe(x.description||'—')+'</td><td>'+safe(money(x.amount,'AFN'))+'</td></tr>').join('')
-    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>فهرست مصارف دواخانه</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #777;padding:8px;text-align:right}.total{font-size:18px;font-weight:bold;margin-top:20px}</style></head><body><h2>فهرست مصارف دواخانه</h2><p>تعداد مصارف: '+expenses.length+'</p><table><thead><tr><th>ردیف</th><th>تاریخ</th><th>نوع مصرف</th><th>شرح</th><th>مبلغ</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">مجموع مصارف: '+safe(money(total,'AFN'))+'</p><script>window.onload=function(){window.print()}<\\/script></body></html>')
+    const rows=expenses.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(x.category)+'</td><td>'+safe([x.expense_date,x.description].filter(Boolean).join(' - ')||'—')+'</td><td>'+safe(money(x.amount,'AFN'))+'</td></tr>').join('')
+    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>فهرست مصارف دواخانه</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #777;padding:9px;text-align:right}.total{font-size:18px;font-weight:bold;margin-top:20px}</style></head><body><h2>فهرست مصارف دواخانه</h2><p>تعداد مصارف: '+expenses.length+'</p><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">مجموع مصارف: '+safe(money(total,'AFN'))+'</p><script>window.onload=function(){window.print()}<\\/script></body></html>')
     w.document.close()
   }
 
@@ -499,9 +502,10 @@ export default function App() {
           <div className="stack">
             <div className="panel">
               <div className="panel-head"><div><h3>ثبت مصارف دواخانه</h3><p>مصارف در حساب همان شعبه ثبت می‌شود.</p></div><div className="head-actions"><button className="outline" onClick={printExpenseList} disabled={!expenses.length}><Printer size={15}/> چاپ فهرست</button><button className="primary" onClick={()=>setModal('expense')}><Plus size={17}/> ثبت مصرف جدید</button></div></div>
-              <div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>نوع مصرف</th><th>شرح</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
-                {expenses.map(x=><tr key={x.id}><td>{x.expense_date}</td><td><b>{x.category}</b></td><td>{x.description||'—'}</td><td>{money(x.amount,'AFN')}</td><td><div className="head-actions"><button className="outline small" onClick={()=>printExpense(x)}><Printer size={14}/> چاپ</button><button className="danger small" onClick={()=>deleteExpense(x.id)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td></tr>)}
+              <div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
+                {expenses.map((x,i)=><tr key={x.id}><td>{i+1}</td><td><b>{x.category}</b></td><td>{[x.expense_date,x.description].filter(Boolean).join(' - ')||'—'}</td><td>{money(x.amount,'AFN')}</td><td><div className="head-actions"><button className="outline small" onClick={()=>setSelectedExpense(x)}>نمایش</button><button className="outline small" onClick={()=>printExpense(x)}><Printer size={14}/> چاپ</button><button className="danger small" onClick={()=>deleteExpense(x.id)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td></tr>)}
               </tbody></table>{!expenses.length&&<Empty text="هنوز مصرفی در این شعبه ثبت نشده است."/>}</div>
+              {selectedExpense&&<Modal title="نمایش مصرف دواخانه" onClose={()=>setSelectedExpense(null)}><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody><tr><td>{expenses.findIndex(x=>x.id===selectedExpense.id)+1}</td><td>{selectedExpense.category}</td><td>{[selectedExpense.expense_date,selectedExpense.description].filter(Boolean).join(' - ')||'—'}</td><td>{money(selectedExpense.amount,'AFN')}</td></tr></tbody></table></div><div className="form-actions"><button className="outline" onClick={()=>setSelectedExpense(null)}>بستن</button><button className="primary" onClick={()=>printExpense(selectedExpense)}><Printer size={15}/> چاپ</button></div></Modal>}
               <div className="transaction-total"><span>مجموع مصارف نمایش‌داده‌شده</span><strong>{money(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0),'AFN')}</strong></div>
             </div>
           </div>
