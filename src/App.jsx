@@ -224,7 +224,58 @@ export default function App() {
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
       <div className="page-content">
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
-        {page==='products'&&<><div className="page-toolbar"><div className="searchbox"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی نام جنس، جنریک یا شرکت..." /></div><button className="primary" onClick={()=>setModal('product')}><Plus size={18}/> افزودن جنس</button></div><div className="panel"><div className="panel-head"><div><h3>فهرست اجناس</h3><p>{filteredProducts.length} جنس ثبت‌شده</p></div></div><div className="table-wrap"><table><thead><tr><th>نام جنس</th><th>دوز / شکل</th><th>واحد اصلی</th><th>قیمت خرید</th><th>قیمت فروش</th><th>وضعیت</th></tr></thead><tbody>{filteredProducts.map(p=><tr key={p.id}><td><b>{p.name}</b><small>{p.generic_name||p.manufacturer||'—'}</small></td><td>{[p.strength,p.dosage_form].filter(Boolean).join(' · ')||'—'}</td><td>{p.main_unit||'بسته'}</td><td>{money(p.purchase_price)}</td><td>{money(p.sale_price)}</td><td><span className="status active-status">فعال</span></td></tr>)}</tbody></table>{!filteredProducts.length&&<Empty text="جنس پیدا نشد."/></div></div></>}
+        {page === 'products' && (
+          <>
+            <div className="page-toolbar">
+              <div className="searchbox">
+                <Search size={18} />
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="جستجوی نام جنس، جنریک یا شرکت..."
+                />
+              </div>
+              <button className="primary" onClick={() => setModal('product')}>
+                <Plus size={18} /> افزودن جنس
+              </button>
+            </div>
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h3>فهرست اجناس</h3>
+                  <p>{filteredProducts.length} جنس ثبت‌شده</p>
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>نام جنس</th>
+                      <th>دوز و شکل</th>
+                      <th>واحد اصلی</th>
+                      <th>قیمت خرید</th>
+                      <th>قیمت فروش</th>
+                      <th>وضعیت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredProducts.map(p => (
+                      <tr key={p.id}>
+                        <td><b>{p.name}</b><small>{p.generic_name || p.manufacturer || '—'}</small></td>
+                        <td>{[p.strength, p.dosage_form].filter(Boolean).join(' · ') || '—'}</td>
+                        <td>{p.main_unit || 'بسته'}</td>
+                        <td>{money(p.purchase_price)}</td>
+                        <td>{money(p.sale_price)}</td>
+                        <td><span className="status active-status">فعال</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!filteredProducts.length && <Empty text="جنس پیدا نشد." />}
+              </div>
+            </div>
+          </>
+        )}
         {page==='parties'&&<><div className="page-toolbar"><div className="searchbox"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی نام یا شماره تماس..." /></div><button className="primary" onClick={()=>setModal('party')}><Plus size={18}/> افزودن طرف حساب</button></div><div className="panel"><div className="panel-head"><div><h3>مشتریان و فروشندگان</h3><p>فهرست طرف حساب‌های سازمان</p></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>نوع</th><th>نام دواخانه / شرکت</th><th>شماره تماس</th><th>بیل افتتاحیه</th></tr></thead><tbody>{filteredParties.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{p.pharmacy_name||'—'}</td><td>{p.phone||'—'}</td><td>{money(p.opening_balance)}</td></tr>)}</tbody></table>{!filteredParties.length&&<Empty text="طرف حسابی ثبت نشده است."/></div></div></>}
         {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
