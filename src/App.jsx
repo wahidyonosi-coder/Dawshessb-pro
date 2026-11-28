@@ -196,8 +196,8 @@ export default function App() {
   async function saveExpense(e) {
     e.preventDefault()
     if(saving)return
-    const amount=Number(expenseForm.amount)
-    if(!expenseForm.category.trim()||!Number.isFinite(amount)||amount<=0){setError('نوع مصرف و مبلغ درست را وارد کنید.');return}
+    const amount=Number(expenseForm.amount), rate=Number(expenseForm.exchange_rate)
+    if(!expenseForm.category.trim()||!Number.isFinite(amount)||amount<=0||!Number.isFinite(rate)||rate<=0||(expenseForm.currency==='AFN'&&rate!==1)||(expenseForm.currency==='USD'&&(!expenseForm.exchange_rate||rate===1))){setError('نوع مصرف و مبلغ درست را وارد کنید.');return}
     setSaving(true);setError('')
     const {error}=await supabase.from('expenses').insert({org_id:org.id,branch_id:branchId,expense_date:expenseForm.expense_date||today(),category:expenseForm.category.trim(),description:expenseForm.description.trim()||null,amount,currency:expenseForm.currency||'AFN',exchange_rate:Number(expenseForm.exchange_rate||1),payment_method:expenseForm.payment_method||'cash'})
     if(error)setError('مصرف ثبت نشد: '+errText(error))
@@ -301,6 +301,8 @@ export default function App() {
     setSaving(true);setError('')
     try {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
+      const rate=Number(form.exchange_rate)
+      if(!Number.isFinite(rate)||rate<=0||(form.currency==='AFN'&&rate!==1)||(form.currency==='USD'&&(!form.exchange_rate||rate===1)))throw new Error('نرخ تبدیل درست نیست؛ نرخ یک دالر را به افغانی وارد کنید.')
       const total=valid.reduce((a,l)=>a+Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),0)
       const paid=form.payment_type==='cash'?total:form.payment_type==='credit'?0:Number(form.paid_amount||0)
       if(form.payment_type!=='cash'&&!(isPurchase?form.supplier_id:form.customer_id))throw new Error(isPurchase?'برای خرید نسیه یا قسمی، فروشنده را انتخاب کنید تا بدهی او ثبت شود.':'برای فروش نسیه یا قسمی، مشتری را انتخاب کنید تا بدهی او ثبت شود.')
