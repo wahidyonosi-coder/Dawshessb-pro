@@ -1,0 +1,298 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
+  Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
+  LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart,
+  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone
+} from 'lucide-react'
+import { supabase, configReady } from './supabase'
+
+const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
+const today = () => new Date().toISOString().slice(0,10)
+const monthStart = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10)
+const errText = e => e?.message || 'عملیات انجام نشد. دوباره کوشش کنید.'
+const nav = [
+  { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
+  { id:'products', label:'فهرست اجناس', icon:Package },
+  { id:'purchases', label:'خریداری‌ها', icon:ShoppingCart },
+  { id:'sales', label:'فروشات', icon:ShoppingBag },
+  { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
+  { id:'stock', label:'موجودی گدام', icon:Warehouse }
+]
+
+function Field({label, children}) {
+  return <label className="field"><span>{label}</span>{children}</label>
+}
+function Modal({title, onClose, children, wide=false}) {
+  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
+    <section className={'modal '+(wide?'wide':'')}>
+      <header className="modal-head"><h3>{title}</h3><button className="icon-btn" onClick={onClose}><X size={19}/></button></header>
+      {children}
+    </section>
+  </div>
+}
+function Empty({text='هنوز معلومات ثبت نشده است.'}) {
+  return <div className="empty"><Package size={28}/><span>{text}</span></div>
+}
+
+export default function App() {
+  const [session,setSession]=useState(null)
+  const [email,setEmail]=useState('')
+  const [password,setPassword]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const [notice,setNotice]=useState('')
+  const [page,setPage]=useState('dashboard')
+  const [mobileNav,setMobileNav]=useState(false)
+  const [profile,setProfile]=useState(null)
+  const [org,setOrg]=useState(null)
+  const [branches,setBranches]=useState([])
+  const [branchId,setBranchId]=useState('')
+  const [warehouses,setWarehouses]=useState([])
+  const [warehouseId,setWarehouseId]=useState('')
+  const [products,setProducts]=useState([])
+  const [parties,setParties]=useState([])
+  const [stock,setStock]=useState([])
+  const [purchases,setPurchases]=useState([])
+  const [sales,setSales]=useState([])
+  const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
+  const [search,setSearch]=useState('')
+  const [modal,setModal]=useState('')
+  const [saving,setSaving]=useState(false)
+  const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
+  const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
+  const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'})
+  const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN'})
+  const blankLine=()=>({product_id:'',quantity:'1',unit_price:'0',discount:'0',batch_number:'',expiry_date:''})
+  const [lines,setLines]=useState([blankLine()])
+  const [quickProduct,setQuickProduct]=useState(false)
+
+  useEffect(()=>{
+    if(!configReady)return
+    supabase.auth.getSession().then(({data})=>setSession(data.session))
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s))
+    return ()=>subscription.unsubscribe()
+  },[])
+  useEffect(()=>{ if(session?.user) loadWorkspace() },[session?.user?.id,branchId])
+  useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
+
+  async function signIn(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password})
+    if(error)setError(errText(error)); else setSession(data.session)
+    setBusy(false)
+  }
+  async function loadWorkspace() {
+    setBusy(true); setError('')
+    try {
+      const {data:member,error:mErr}=await supabase.from('org_members').select('org_id,role').eq('user_id',session.user.id).limit(1).maybeSingle()
+      if(mErr)throw mErr
+      if(!member)throw new Error('برای این حساب، عضویت سازمانی پیدا نشد.')
+      const {data:organization,error:oErr}=await supabase.from('organizations').select('id,name,base_currency').eq('id',member.org_id).single()
+      if(oErr)throw oErr
+      setOrg({...organization,role:member.role})
+      const {data:bs,error:bErr}=await supabase.from('branches').select('id,name,code').eq('org_id',member.org_id).eq('is_active',true).order('name')
+      if(bErr)throw bErr
+      setBranches(bs||[])
+      const chosen=branchId && (bs||[]).some(b=>b.id===branchId) ? branchId : bs?.[0]?.id || ''
+      if(chosen!==branchId){setBranchId(chosen);return}
+      if(!chosen){setBusy(false);return}
+      const {data:ws,error:wErr}=await supabase.from('warehouses').select('id,name,branch_id').eq('org_id',member.org_id).eq('branch_id',chosen).eq('is_active',true).order('name')
+      if(wErr)throw wErr
+      setWarehouses(ws||[])
+      if(!warehouseId || !(ws||[]).some(w=>w.id===warehouseId))setWarehouseId(ws?.[0]?.id||'')
+      await loadData(member.org_id,chosen)
+    } catch(e){setError(errText(e))}
+    setBusy(false)
+  }
+  async function loadData(orgId=org?.id, br=branchId) {
+    if(!orgId||!br)return
+    const results=await Promise.all([
+      supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
+      supabase.from('parties').select('id,name,party_type,phone,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
+      supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br),
+      supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
+      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
+      supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
+      supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart())
+    ])
+    for(const r of results)if(r.error)throw r.error
+    const [p,pa,st,pu,sa,pm,sm]=results.map(r=>r.data||[])
+    setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa)
+    setStats({
+      products:p.length,
+      stock:st.reduce((a,x)=>a+Number(x.quantity||0),0),
+      purchases:pm.length,sales:sm.length,
+      purchaseTotal:pm.reduce((a,x)=>a+Number(x.total||0),0),
+      saleTotal:sm.reduce((a,x)=>a+Number(x.total||0),0)
+    })
+  }
+
+  const filteredProducts=useMemo(()=>products.filter(p=>(p.name+' '+(p.generic_name||'')+' '+(p.manufacturer||'')).toLowerCase().includes(search.toLowerCase())),[products,search])
+  const filteredParties=useMemo(()=>parties.filter(p=>(p.name+' '+(p.phone||'')).toLowerCase().includes(search.toLowerCase())),[parties,search])
+  const productById=id=>products.find(p=>p.id===id)
+  const partyById=id=>parties.find(p=>p.id===id)
+  const lineTotal=lines.reduce((a,l)=>a+Math.max(0,Number(l.quantity||0)*Number(l.unit_price||0)-Number(l.discount||0)),0)
+  const currentTitle=nav.find(n=>n.id===page)?.label||'داشبورد'
+
+  async function saveProduct(e) {
+    e.preventDefault(); if(!productForm.name.trim())return
+    setSaving(true);setError('')
+    const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
+    delete payload.id
+    const {data,error}=await supabase.from('products').insert(payload).select('id').single()
+    if(error)setError(errText(error))
+    else {setNotice('جنس جدید ثبت شد.');setModal('');setProductForm({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''});await loadData()}
+    setSaving(false)
+  }
+  async function saveParty(e) {
+    e.preventDefault();if(!partyForm.name.trim())return
+    setSaving(true);setError('')
+    const {error}=await supabase.from('parties').insert({...partyForm,org_id:org.id,branch_id:branchId,name:partyForm.name.trim(),opening_balance:0})
+    if(error)setError(errText(error));else{setNotice('طرف حساب ثبت شد.');setModal('');setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
+    setSaving(false)
+  }
+  function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
+  function resetTransaction(kind){setLines([blankLine()]);if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN'});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN'});setModal(kind)}
+  async function addQuickProduct(e) {
+    e.preventDefault();setSaving(true)
+    const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
+    const {data,error}=await supabase.from('products').insert(payload).select('id').single()
+    if(error)setError(errText(error))
+    else {await loadData();setLines(old=>old.map((l,i)=>i===0&&!l.product_id?{...l,product_id:data.id,unit_price:String(kindPrice(data.id))}:l));setQuickProduct(false);setNotice('جنس ثبت شد و به سند اضافه گردید.')}
+    setSaving(false)
+  }
+  function kindPrice(id){const p=products.find(x=>x.id===id);return p?.purchase_price||0}
+  async function saveTransaction(kind,e) {
+    e.preventDefault()
+    if(!warehouseId){setError('لطفاً گدام را انتخاب کنید.');return}
+    const valid=lines.filter(l=>l.product_id&&Number(l.quantity)>0&&Number(l.unit_price)>=0)
+    if(!valid.length){setError('حداقل یک جنس با مقدار درست اضافه کنید.');return}
+    if(kind==='purchase'&&valid.some(l=>!l.batch_number.trim()||!l.expiry_date)){setError('برای هر جنس، شماره بچ و تاریخ انقضا ضروری است.');return}
+    setSaving(true);setError('')
+    try {
+      const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
+      const total=valid.reduce((a,l)=>a+Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),0)
+      const table=isPurchase?'purchases':'sales'
+      const head={
+        org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
+        [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
+        invoice_no:form.invoice_no.trim()||((isPurchase?'PUR-':'SAL-')+Date.now()),
+        currency:form.currency,exchange_rate:1,total,paid:0,
+        [isPurchase?'purchase_date':'sale_date']:form[isPurchase?'purchase_date':'sale_date'],
+        status:'draft'
+      }
+      const {data:doc,error:headError}=await supabase.from(table).insert(head).select('id').single()
+      if(headError)throw headError
+      const items=valid.map(l=>({
+        [isPurchase?'purchase_id':'sale_id']:doc.id,
+        product_id:l.product_id,quantity:Number(l.quantity),unit_price:Number(l.unit_price),
+        discount:Number(l.discount||0),line_total:Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),
+        ...(isPurchase?{batch_number:l.batch_number.trim(),expiry_date:l.expiry_date}:{})
+      }))
+      const {error:itemError}=await supabase.from(isPurchase?'purchase_items':'sale_items').insert(items)
+      if(itemError)throw itemError
+      const {error:postError}=await supabase.from(table).update({status:'posted'}).eq('id',doc.id).eq('status','draft')
+      if(postError)throw postError
+      setNotice(isPurchase?'خریداری ثبت و به موجودی اضافه شد.':'فروش ثبت و از موجودی کسر شد.')
+      setModal('');setLines([blankLine()]);await loadData()
+    } catch(e) {setError('سند ذخیره نشد: '+errText(e)+ ' اگر سند پیش‌نویس ساخته شده باشد، تا بررسی بعدی آن را دوباره ثبت نکنید.')}
+    setSaving(false)
+  }
+
+  if(!configReady)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">DH</div><h1>DawaHisab Pro</h1><h2>تنظیم اتصال دیتابیس</h2><p>آدرس پروژه و کلید عمومی Supabase در تنظیمات محیطی سایت وارد نشده است.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted">کلید service_role را هرگز در این بخش یا کد مرورگر وارد نکنید.</p></div></div>
+  if(!session)return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO</span><h1>ورود به سیستم</h1><p>مدیریت حسابداری و موجودی دواخانه</p><form onSubmit={signIn}><Field label="ایمیل"><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@example.com" /></Field><Field label="رمز عبور"><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="رمز عبور" /></Field>{error&&<div className="error"><AlertCircle size={16}/>{error}</div>}<button className="primary full" disabled={busy}>{busy?'لطفاً صبر کنید':'ورود به حساب'}</button></form><small>حساب کاربری از طریق Supabase مدیریت می‌شود.</small></div></div>
+
+  return <div className="app-shell">
+    <aside className={'sidebar '+(mobileNav?'show':'')}>
+      <div className="brand"><div className="brand-mark">DH</div><div><strong>DawaHisab</strong><small>PRO · مدیریت دواخانه</small></div><button className="close-nav icon-btn" onClick={()=>setMobileNav(false)}><X/></button></div>
+      <div className="side-caption">منوی اصلی</div>
+      <nav>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
+      <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/> خروج از حساب</button></div>
+    </aside>
+    {mobileNav&&<div className="scrim" onClick={()=>setMobileNav(false)} />}
+    <main className="main">
+      <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
+      {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
+      {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
+      <div className="page-content">
+        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='products'&&<><div className="page-toolbar"><div className="searchbox"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی نام جنس، جنریک یا شرکت..." /></div><button className="primary" onClick={()=>setModal('product')}><Plus size={18}/> افزودن جنس</button></div><div className="panel"><div className="panel-head"><div><h3>فهرست اجناس</h3><p>{filteredProducts.length} جنس ثبت‌شده</p></div></div><div className="table-wrap"><table><thead><tr><th>نام جنس</th><th>دوز / شکل</th><th>واحد اصلی</th><th>قیمت خرید</th><th>قیمت فروش</th><th>وضعیت</th></tr></thead><tbody>{filteredProducts.map(p=><tr key={p.id}><td><b>{p.name}</b><small>{p.generic_name||p.manufacturer||'—'}</small></td><td>{[p.strength,p.dosage_form].filter(Boolean).join(' · ')||'—'}</td><td>{p.main_unit||'بسته'}</td><td>{money(p.purchase_price)}</td><td>{money(p.sale_price)}</td><td><span className="status active-status">فعال</span></td></tr>)}</tbody></table>{!filteredProducts.length&&<Empty text="جنس پیدا نشد."/></div></div></>}
+        {page==='parties'&&<><div className="page-toolbar"><div className="searchbox"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی نام یا شماره تماس..." /></div><button className="primary" onClick={()=>setModal('party')}><Plus size={18}/> افزودن طرف حساب</button></div><div className="panel"><div className="panel-head"><div><h3>مشتریان و فروشندگان</h3><p>فهرست طرف حساب‌های سازمان</p></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>نوع</th><th>نام دواخانه / شرکت</th><th>شماره تماس</th><th>بیل افتتاحیه</th></tr></thead><tbody>{filteredParties.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{p.pharmacy_name||'—'}</td><td>{p.phone||'—'}</td><td>{money(p.opening_balance)}</td></tr>)}</tbody></table>{!filteredParties.length&&<Empty text="طرف حسابی ثبت نشده است."/></div></div></>}
+        {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
+        {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='stock'&&<div className="panel"><div className="panel-head"><div><h3>موجودی گدام</h3><p>موجودی بر اساس اسناد ثبت‌شده و بچ‌ها</p></div><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button></div><div className="table-wrap"><table><thead><tr><th>نام جنس</th><th>موجودی</th><th>واحد</th><th>حداقل موجودی</th><th>وضعیت</th></tr></thead><tbody>{stock.map((s,i)=>{const p=productById(s.product_id);if(!p)return null;return <tr key={i}><td><b>{p.name}</b></td><td className="number">{money(s.quantity,'')}</td><td>{p.main_unit||'بسته'}</td><td>{p.min_stock||0}</td><td><span className={'status '+(Number(s.quantity)<=Number(p.min_stock)?'low-status':'active-status')}>{Number(s.quantity)<=Number(p.min_stock)?'کم‌موجود':'موجود'}</span></td></tr>})}</tbody></table>{!stock.length&&<Empty text="موجودی برای این گدام ثبت نشده است."/></div></div>}
+      </div>
+    </main>
+
+    {modal==='product'&&<Modal title="افزودن جنس جدید" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveProduct}>
+      <Field label="نام جنس *"><input required value={productForm.name} onChange={e=>setProductForm({...productForm,name:e.target.value})} placeholder="نام کامل جنس"/></Field>
+      <Field label="نام جنریک"><input value={productForm.generic_name} onChange={e=>setProductForm({...productForm,generic_name:e.target.value})}/></Field>
+      <Field label="دوز"><input value={productForm.strength} onChange={e=>setProductForm({...productForm,strength:e.target.value})} placeholder="مثلاً 500mg"/></Field>
+      <Field label="شکل دوا"><select value={productForm.dosage_form} onChange={e=>setProductForm({...productForm,dosage_form:e.target.value})}>{['قرص','کپسول','شربت','سسپنشن','قطره','کریم','پماد','ویال','امپول','سیروم','سپری','سایر'].map(x=><option>{x}</option>)}</select></Field>
+      <Field label="شرکت سازنده"><input value={productForm.manufacturer} onChange={e=>setProductForm({...productForm,manufacturer:e.target.value})}/></Field>
+      <Field label="کشور سازنده"><input value={productForm.country_of_origin} onChange={e=>setProductForm({...productForm,country_of_origin:e.target.value})}/></Field>
+      <Field label="واحد اصلی"><select value={productForm.main_unit} onChange={e=>setProductForm({...productForm,main_unit:e.target.value})}>{['بسته','پاکت','کارتن','بوتل','تیوب','ویال','امپول','سیروم'].map(x=><option>{x}</option>)}</select></Field>
+      <Field label="واحد فرعی"><select value={productForm.middle_unit} onChange={e=>setProductForm({...productForm,middle_unit:e.target.value})}>{['پاکت','بسته','کارتن','بوتل','تیوب','ویال','امپول','سیروم'].map(x=><option>{x}</option>)}</select></Field>
+      <Field label="تعداد واحد فرعی در اصلی"><input type="number" min="1" value={productForm.middle_per_main} onChange={e=>setProductForm({...productForm,middle_per_main:e.target.value})}/></Field>
+      <Field label="قیمت خرید (AFN)"><input type="number" min="0" step="0.01" value={productForm.purchase_price} onChange={e=>setProductForm({...productForm,purchase_price:e.target.value})}/></Field>
+      <Field label="قیمت فروش (AFN)"><input type="number" min="0" step="0.01" value={productForm.sale_price} onChange={e=>setProductForm({...productForm,sale_price:e.target.value})}/></Field>
+      <Field label="حداقل موجودی"><input type="number" min="0" value={productForm.min_stock} onChange={e=>setProductForm({...productForm,min_stock:e.target.value})}/></Field>
+      <label className="check-field"><input type="checkbox" checked={productForm.expiry_tracking} onChange={e=>setProductForm({...productForm,expiry_tracking:e.target.checked})}/> کنترل تاریخ انقضا</label>
+      <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت جنس'}</button></div>
+    </form></Modal>}
+    {modal==='party'&&<Modal title="افزودن طرف حساب" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveParty}>
+      <Field label="نوع طرف حساب"><select value={partyForm.party_type} onChange={e=>setPartyForm({...partyForm,party_type:e.target.value})}><option value="customer">مشتری</option><option value="supplier">فروشنده</option><option value="both">هر دو</option></select></Field>
+      <Field label="نام شخص / شرکت *"><input required value={partyForm.name} onChange={e=>setPartyForm({...partyForm,name:e.target.value})}/></Field>
+      <Field label="نام دواخانه / شرکت"><input value={partyForm.pharmacy_name} onChange={e=>setPartyForm({...partyForm,pharmacy_name:e.target.value})}/></Field>
+      <Field label="شماره تماس"><input value={partyForm.phone} onChange={e=>setPartyForm({...partyForm,phone:e.target.value})}/></Field>
+      <Field label="شخص رابط"><input value={partyForm.contact_person} onChange={e=>setPartyForm({...partyForm,contact_person:e.target.value})}/></Field>
+      <Field label="آدرس"><input value={partyForm.address} onChange={e=>setPartyForm({...partyForm,address:e.target.value})}/></Field>
+      <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت طرف حساب'}</button></div>
+    </form></Modal>}
+    {(modal==='purchase'||modal==='sale')&&<Modal title={modal==='purchase'?'ثبت خریداری جدید':'ثبت فروش جدید'} onClose={()=>setModal('')} wide><form onSubmit={e=>saveTransaction(modal,e)}>
+      <div className="form-grid three">
+        <Field label={modal==='purchase'?'فروشنده':'مشتری'}><select value={modal==='purchase'?purchaseForm.supplier_id:saleForm.customer_id} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,supplier_id:e.target.value}):setSaleForm({...saleForm,customer_id:e.target.value})}><option value="">نقدی / بدون طرف حساب</option>{parties.filter(p=>modal==='purchase'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)).map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="شماره بل"><input value={modal==='purchase'?purchaseForm.invoice_no:saleForm.invoice_no} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,invoice_no:e.target.value}):setSaleForm({...saleForm,invoice_no:e.target.value})} placeholder="خودکار در صورت خالی بودن"/></Field>
+        <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field>
+      </div>
+      <div className="lines-head"><h4>اجناس سند</h4><button type="button" className="outline small" onClick={()=>setLines([...lines,blankLine()])}><Plus size={15}/> افزودن جنس</button></div>
+      <div className="line-list">{lines.map((l,i)=><div className="line-row" key={i}>
+        <Field label="جنس"><select required value={l.product_id} onChange={e=>{const p=productById(e.target.value);updateLine(i,'product_id',e.target.value);updateLine(i,'unit_price',String(modal==='purchase'?p?.purchase_price||0:p?.sale_price||0))}}><option value="">انتخاب جنس</option>{products.map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="تعداد"><input required type="number" min="0.001" step="0.001" value={l.quantity} onChange={e=>updateLine(i,'quantity',e.target.value)}/></Field>
+        <Field label="قیمت واحد"><input required type="number" min="0" step="0.01" value={l.unit_price} onChange={e=>updateLine(i,'unit_price',e.target.value)}/></Field>
+        <Field label="تخفیف"><input type="number" min="0" step="0.01" value={l.discount} onChange={e=>updateLine(i,'discount',e.target.value)}/></Field>
+        {modal==='purchase'&&<><Field label="شماره بچ *"><input required value={l.batch_number} onChange={e=>updateLine(i,'batch_number',e.target.value)}/></Field><Field label="تاریخ انقضا *"><input required type="date" value={l.expiry_date} onChange={e=>updateLine(i,'expiry_date',e.target.value)}/></Field></>}
+        <button type="button" className="remove-line icon-btn" onClick={()=>setLines(lines.length>1?lines.filter((_,n)=>n!==i):[blankLine()])}><X size={17}/></button>
+      </div>)}</div>
+      <div className="quick-add"><button type="button" className="text-btn" onClick={()=>{setProductForm({...productForm,name:'',purchase_price:'0',sale_price:'0'});setQuickProduct(true)}}><Plus size={15}/> جنس در فهرست نیست؟ افزودن سریع جنس جدید</button></div>
+      <div className="transaction-total"><span>مجموع سند</span><strong>{money(lineTotal,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>
+      <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت سند...':modal==='purchase'?'ثبت خرید و افزایش موجودی':'ثبت فروش و کاهش موجودی'}</button></div>
+    </form></Modal>}
+    {quickProduct&&<Modal title="افزودن سریع جنس جدید" onClose={()=>setQuickProduct(false)}><form className="form-grid" onSubmit={addQuickProduct}><Field label="نام جنس *"><input required value={productForm.name} onChange={e=>setProductForm({...productForm,name:e.target.value})}/></Field><Field label="نام جنریک"><input value={productForm.generic_name} onChange={e=>setProductForm({...productForm,generic_name:e.target.value})}/></Field><Field label="دوز"><input value={productForm.strength} onChange={e=>setProductForm({...productForm,strength:e.target.value})}/></Field><Field label="شکل دوا"><select value={productForm.dosage_form} onChange={e=>setProductForm({...productForm,dosage_form:e.target.value})}>{['قرص','کپسول','شربت','سسپنشن','قطره','کریم','پماد','ویال','امپول','سیروم','سایر'].map(x=><option>{x}</option>)}</select></Field><Field label="قیمت خرید"><input type="number" min="0" value={productForm.purchase_price} onChange={e=>setProductForm({...productForm,purchase_price:e.target.value})}/></Field><Field label="قیمت فروش"><input type="number" min="0" value={productForm.sale_price} onChange={e=>setProductForm({...productForm,sale_price:e.target.value})}/></Field><div className="form-actions"><button type="button" className="outline" onClick={()=>setQuickProduct(false)}>انصراف</button><button className="primary" disabled={saving}>ثبت و برگشت به سند</button></div></form></Modal>}
+  </div>
+}
+
+function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,onAddSale,onRefresh}) {
+  const cards=[
+    {label:'تعداد اجناس',value:stats.products,unit:'جنس',icon:Package,tone:'mint'},
+    {label:'موجودی کل',value:money(stats.stock,''),unit:'واحد',icon:Boxes,tone:'blue'},
+    {label:'خریدهای ماه',value:money(stats.purchaseTotal),unit:stats.purchases+' سند',icon:ArrowDownLeft,tone:'amber'},
+    {label:'فروشات ماه',value:money(stats.saleTotal),unit:stats.sales+' سند',icon:ArrowUpRight,tone:'violet'}
+  ]
+  return <div className="dashboard">
+    <div className="welcome-row"><div><span className="eyebrow">خلاصه وضعیت</span><h1>خوش آمدید 👋</h1><p>وضعیت عمومی دواخانه را از این‌جا مدیریت کنید.</p></div><button className="outline" onClick={onRefresh}><RefreshCw size={16}/> تازه‌سازی</button></div>
+    <div className="stats-grid">{cards.map(c=><div className="stat-card" key={c.label}><div className={'stat-icon '+c.tone}><c.icon size={20}/></div><span>{c.label}</span><strong>{c.value}</strong><small>{c.unit}</small></div>)}</div>
+    <div className="quick-actions"><button className="quick-card" onClick={onAddSale}><span className="quick-icon sale"><ShoppingBag/></span><span><b>فروش جدید</b><small>ثبت فروش و صدور بل</small></span><Plus size={18}/></button><button className="quick-card" onClick={onAddPurchase}><span className="quick-icon purchase"><ShoppingCart/></span><span><b>ثبت خریداری</b><small>افزودن جنس به موجودی</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('products')}><span className="quick-icon items"><Package/></span><span><b>فهرست اجناس</b><small>جستجو و افزودن جنس</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('parties')}><span className="quick-icon people"><Users/></span><span><b>طرف حساب‌ها</b><small>مشتری و فروشنده</small></span><Plus size={18}/></button></div>
+    <div className="dashboard-columns">
+      <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
+      <div className="panel"><div className="panel-head"><div><h3>خریداری جدید</h3><p>آخرین اسناد خرید</p></div><button className="text-btn" onClick={()=>onPage('purchases')}>مشاهده همه</button></div>{purchases.length?<div className="recent-list">{purchases.slice(0,5).map(p=><div className="recent-row" key={p.id}><span className="recent-icon purchase"><ArrowDownLeft size={17}/></span><div><b>{p.invoice_no||'بل خرید'}</b><small>{p.purchase_date}</small></div><strong>{money(p.total,p.currency)}</strong></div>)}</div>:<Empty text="خریداری جدیدی ثبت نشده است."/>}</div>
+    </div>
+    <div className="panel low-stock-panel"><div className="panel-head"><div><h3>هشدار موجودی کم</h3><p>اجناسی که به حداقل موجودی رسیده‌اند</p></div><button className="text-btn" onClick={()=>onPage('stock')}>مشاهده گدام</button></div>{stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).length?stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).slice(0,5).map(s=><div className="low-row" key={s.product_id}><span>{products.find(p=>p.id===s.product_id)?.name}</span><b>{s.quantity}</b></div>):<div className="ok-stock"><Check size={17}/> در حال حاضر جنس کم‌موجودی شناسایی نشد.</div>}</div>
+  </div>
+}
+
+function Transactions({kind,rows,parties,onAdd,onRefresh}) {
+  const purchase=kind==='purchase'
+  return <div className="panel"><div className="panel-head"><div><h3>{purchase?'اسناد خریداری':'اسناد فروش'}</h3><p>فهرست آخرین اسناد ثبت‌شده</p></div><div className="head-actions"><button className="outline" onClick={onRefresh}><RefreshCw size={15}/> تازه‌سازی</button><button className="primary" onClick={onAdd}><Plus size={17}/>{purchase?'ثبت خرید':'فروش جدید'}</button></div></div><div className="table-wrap"><table><thead><tr><th>شماره بل</th><th>{purchase?'فروشنده':'مشتری'}</th><th>تاریخ</th><th>مجموع</th><th>پرداخت</th><th>وضعیت</th></tr></thead><tbody>{rows.map(r=>{const p=parties.find(x=>x.id===(purchase?r.supplier_id:r.customer_id));return <tr key={r.id}><td><b>{r.invoice_no||'—'}</b></td><td>{p?.name||'نقدی / نامشخص'}</td><td>{purchase?r.purchase_date:r.sale_date}</td><td>{money(r.total,r.currency)}</td><td>{money(r.paid,r.currency)}</td><td><span className={'status '+(r.status==='posted'?'active-status':'low-status')}>{r.status==='posted'?'ثبت‌شده':'پیش‌نویس'}</span></td></tr>})}</tbody></table>{!rows.length&&<Empty text={purchase?'خریداری ثبت نشده است.':'فروشی ثبت نشده است.'}/>}</div></div>
+}
