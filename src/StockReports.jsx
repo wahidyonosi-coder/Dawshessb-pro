@@ -20,7 +20,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     setLoading(true); setError('')
     const [stockResult,batchResult]=await Promise.all([
       supabase.from('current_stock').select('warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',branchId),
-      supabase.from('product_batches').select('id,warehouse_id,product_id,batch_number,expiry_date,quantity').eq('org_id',orgId).eq('branch_id',branchId).gt('quantity',0).order('expiry_date',{ascending:true})
+      supabase.from('batch_stock').select('batch_id,warehouse_id,product_id,batch_number,expiry_date,quantity:current_quantity').eq('org_id',orgId).eq('branch_id',branchId).gt('current_quantity',0).order('expiry_date',{ascending:true})
     ])
     if(stockResult.error || batchResult.error) {
       setError(stockResult.error?.message || batchResult.error?.message || 'بارگذاری گزارش انجام نشد.')
