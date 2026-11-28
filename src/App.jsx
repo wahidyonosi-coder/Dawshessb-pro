@@ -466,7 +466,7 @@ export default function App() {
         {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} parties={parties} />}
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
-        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock}/ >}
+        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
