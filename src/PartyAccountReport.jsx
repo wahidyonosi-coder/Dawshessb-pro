@@ -42,8 +42,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
     const balances={}
     all.forEach(x=>{
       const key=x.party_id+'|'+(x.currency||'AFN')
-      const p=parties.find(y=>y.id===x.party_id)
-      const sign=p?.party_type==='supplier'?-1:1
+      const sign=x.party_type==='supplier'?-1:1
       balances[key]=(balances[key]||0)+sign*(Number(x.debit||0)-Number(x.credit||0))
     })
     const period=all.filter(x=>String(x.entry_date||'').slice(0,10)>=from&&String(x.entry_date||'').slice(0,10)<=to)
@@ -76,7 +75,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره جدید را بدهید.');return}
     const sections=report.groups.map(g=>{
-      const supplier=g.party?.party_type==='supplier'
+      const supplier=g.rows[0]?.party_type==='supplier'
       const sign=supplier?-1:1
       const opening=report.balances[g.party.id+'|'+g.currency]-sign*(g.debit-g.credit)
       let running=opening
@@ -92,6 +91,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
   }
 
   return <div className="stack">
+    <style>{`.pl-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}.pl-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}.pl-filters input,.pl-filters select{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:white;color:#172033}.pl-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.pl-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff;min-width:0}.pl-card span{display:block;color:#64748b;font-size:12px;margin-bottom:8px}.pl-card strong{font-size:18px;overflow-wrap:anywhere}.pl-note{background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:9px;color:#475569;font-size:12px;line-height:1.9;margin-top:14px}@media(max-width:760px){.pl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.pl-card strong{font-size:15px}}`}</style>
     <div className="panel">
       <div className="panel-head"><div><h3>گزارش گردش حساب مشتریان و فروشندگان</h3><p>بدهکاری، بستانکاری و تمام معاملات ثبت‌شده در شعبه</p></div><div className="head-actions"><button className="outline" onClick={()=>openReport(false)} disabled={!report.groups.length}><Eye size={15}/> نمایش</button><button className="outline" onClick={()=>openReport(true)} disabled={!report.groups.length}><Printer size={15}/> چاپ A4</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
       <div className="pl-filters">
@@ -107,7 +107,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
         <div className="pl-card"><span>تعداد معاملات در دوره</span><strong>{report.periodCount}</strong></div>
       </div>
       <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>بدهکار دوره</th><th>بستانکار دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
-        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.party?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'بدهکار':'بستانکار'}</b></td><td><button className="outline small" onClick={()=>setPartyId(g.party.id)}><Search size={13}/> جزئیات</button></td></tr>})}
+        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'بدهکار':'بستانکار'}</b></td><td><button className="outline small" onClick={()=>setPartyId(g.party.id)}><Search size={13}/> جزئیات</button></td></tr>})}
         {!report.groups.length&&<tr><td colSpan="7">برای این بازه معامله‌ای ثبت نشده است.</td></tr>}
       </tbody></table></div>
       <div className="pl-note">در حساب مشتری، بدهکار افزایش طلب دواخانه و بستانکار دریافت پول است. در حساب فروشنده، بستانکار افزایش بدهی دواخانه و بدهکار پرداخت به فروشنده است. ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند.</div>
