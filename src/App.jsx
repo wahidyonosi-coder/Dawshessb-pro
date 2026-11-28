@@ -172,15 +172,15 @@ export default function App() {
     if(!bill||amount>Number(bill.remaining_amount)) {setError('مبلغ از بدهی باقی‌مانده این بل بیشتر است.');return}
     setSaving(true);setError('')
     try {
-      const {error}=await supabase.rpc('record_supplier_payment',{
+      const {data,error}=await supabase.rpc('record_supplier_payment',{
         p_purchase_id:paymentForm.purchase_id,
         p_amount:amount,
         p_payment_date:paymentForm.payment_date||today(),
-        p_receipt_no:paymentForm.receipt_no||null,
+        p_receipt_no:null,
         p_notes:paymentForm.notes||null
       })
       if(error)throw error
-      setNotice('پرداخت فروشنده ثبت شد و بدهی بل کاهش یافت.')
+      setNotice('پرداخت فروشنده ثبت شد. شماره رسید: '+(data?.receipt_no||'—'))
       setModal('')
       setPaymentForm({purchase_id:'',amount:'',payment_date:today(),receipt_no:'',notes:''})
       await loadData()
@@ -469,7 +469,7 @@ export default function App() {
         <Field label="بل خرید"><select required value={paymentForm.purchase_id} onChange={e=>setPaymentForm({...paymentForm,purchase_id:e.target.value,amount:String(supplierBills.find(b=>b.invoice_id===e.target.value)?.remaining_amount||'')})}><option value="">انتخاب بل</option>{supplierBills.map(b=><option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no||'—'} · {partyById(b.party_id)?.name||'فروشنده'} · مانده {money(b.remaining_amount,b.currency)}</option>)}</select></Field>
         <Field label="مبلغ پرداخت"><input type="number" required min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
         <Field label="تاریخ پرداخت"><input type="date" required value={paymentForm.payment_date} onChange={e=>setPaymentForm({...paymentForm,payment_date:e.target.value})}/></Field>
-        <Field label="شماره رسید (اختیاری)"><input value={paymentForm.receipt_no} onChange={e=>setPaymentForm({...paymentForm,receipt_no:e.target.value})}/></Field>
+        <Field label="شماره رسید"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7)'}}>به‌صورت خودکار: Rec .01، Rec .02، Rec .03 ...</div></Field>
         <Field label="یادداشت (اختیاری)"><input value={paymentForm.notes} onChange={e=>setPaymentForm({...paymentForm,notes:e.target.value})}/></Field>
         <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت پرداخت'}</button></div>
       </form>
