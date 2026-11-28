@@ -138,7 +138,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
         {Object.entries(totals).map(([currency,t])=><div className="pl-card" key={currency}><span>جمع مانده حساب‌ها · {currency}</span><strong>{fmt(Math.abs(t.balance),currency)} {t.balance>=0?'طلب دواخانه':'پیش‌پرداخت'}</strong></div>)}
         <div className="pl-card"><span>تعداد معاملات در دوره</span><strong>{report.periodCount}</strong></div>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>بدهکار دوره</th><th>بستانکار دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>افزایش حساب دوره</th><th>کاهش حساب دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
         {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'طلب دواخانه':'پیش‌پرداخت'}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>setPartyId(g.party.id)}><Search size={13}/> جزئیات</button>{g.rows[0]?.party_type!=='supplier'&&<button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>sendCustomerWhatsApp(g)}><MessageCircle size={13}/> واتساپ</button>}</div></td></tr>})}
         {!report.groups.length&&<tr><td colSpan="7">برای این بازه معامله‌ای ثبت نشده است.</td></tr>}
       </tbody></table></div>
