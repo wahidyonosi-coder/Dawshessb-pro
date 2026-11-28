@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase'
+import { CalendarDays, Eye, Printer, RefreshCw } from 'lucide-react'
+
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const firstDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'}
+const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
+const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+const dateOf=v=>String(v||'').slice(0,10)
+const total=(xs,field='total')=>xs.reduce((n,x)=>n+Number(x[field]||0),0)
+
+export default function DailySummaryReport({orgId,branchId}) {
+  const [from,setFrom]=useState(firstDay())
+  const [to,setTo]=useState(today())
+  const [mode,setMode]=useState('daily')
+  const [data,setData]=useState({purchases:[],sales:[],expenses:[],customerPayments:[],supplierPayments:[],purchaseReturns:[],salesReturns:[]})
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+
+  const load=useCallback(async()=>{
+    if(!orgId||!branchId)return
+    if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
+    setBusy(true);setError('')
+    const [p,s,e,cp,sp,pr,sr]=await Promise.all([
+      supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('purchase_date',from).lte('purchase_date',to).order('purchase_date'),
+      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to).order('sale_date'),
+      supabase.from('expenses').select('id,expense_date,category,description,amount').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
+      supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
+      supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
+      supabase.from('purchase_returns').select('id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
+      supabase.from('sales_returns').select('id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59')
+    ])
+    const failed=[p,s,e,cp,sp,pr,sr].find(x=>x.error)
+    if(failed){setError(failed.error.message||'بارگذاری گزارش انجام نشد.');setBusy(false);return}
+    setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns:pr.data||[],salesReturns:sr.data||[]})
+    setBusy(false)
+  },[orgId,branchId,from,to])
+  useEffect(()=>{load()},[load])
+
+  const report=useMemo(()=>{
+    const grouped={}
+    const add=(date,key,amount)=>{const d=dateOf(date);if(!grouped[d])grouped[d]={date:d,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,purchaseReturns:0,salesReturns:0};grouped[d][key]+=Number(amount||0)}
+    data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total))
+    data.sales.forEach(x=>add(x.sale_date,'sales',x.total))
+    data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount))
+    data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount))
+    data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount))
+    data.purchaseReturns.forEach(x=>add(x.return_date,'purchaseReturns',x.total))
+    data.salesReturns.forEach(x=>add(x.return_date,'salesReturns',x.total))
+    return {
+      days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)),
+      purchases:total(data.purchases),sales:total(data.sales),expenses:total(data.expenses,'amount'),
+      receipts:total(data.customerPayments,'amount'),payments:total(data.supplierPayments,'amount'),
+      purchaseReturns:total(data.purchaseReturns),salesReturns:total(data.salesReturns),
+      cashIn:total(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount'),
+      cashOut:total(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
+    }
+  },[data])
+
+  const rows=useMemo(()=>{
+    if(mode==='daily')return report.days
+    const groups={}
+    report.days.forEach(d=>{const k=d.date.slice(0,7);if(!groups[k])groups[k]={...d,date:k};else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])})
+    return Object.values(groups)
+  },[report,mode])
+
+  function openReport(printNow=false){
+    const w=window.open('','_blank')
+    if(!w){alert('اجازه بازشدن پنجره نمایش و چاپ را بدهید.');return}
+    const body=rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(r.date)+'</td><td>'+fmt(r.sales)+'</td><td>'+fmt(r.purchases)+'</td><td>'+fmt(r.customerReceipts)+'</td><td>'+fmt(r.supplierPayments)+'</td><td>'+fmt(r.expenses)+'</td><td>'+fmt(r.salesReturns)+'</td><td>'+fmt(r.purchaseReturns)+'</td></tr>').join('')
+    const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش جامع دواخانه</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:12px;margin-bottom:16px}.top h2{margin:8px 0;color:#243b63}.meta{background:#f3f6fb;padding:10px;margin:12px 0}table{width:100%;border-collapse:collapse}th{background:#243b63;color:#fff;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:7px;text-align:right}.note{margin-top:15px;padding:10px;background:#f8fafc;line-height:1.8}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="top"><div>DAWA HISAB PRO · حسابداری دواخانه</div><h2>گزارش جامع روزانه و ماهانه</h2><div>از '+safe(from)+' الی '+safe(to)+'</div></header><table><thead><tr><th>شماره</th><th>تاریخ / ماه</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>'+body+'</tbody></table><div class="note">ارزهای مختلف در این جدول با هم جمع نمی‌شوند. خالص نقد ثبت‌شده فقط رسیدهای نقدی مشتری و پرداخت‌های نقدی فروشنده را نشان می‌دهد و موجودی واقعی صندوق نیست.</div><script>window.onload=function(){if('+printNow+')window.print()}<\\/script></body></html>'
+    w.document.write(html);w.document.close()
+  }
+
+  return <div className="stack">
+    <style>{\`.dsr-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}.dsr-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}.dsr-filters input{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:white}.dsr-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.dsr-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff;min-width:0}.dsr-card span{display:block;color:#64748b;font-size:12px;margin-bottom:8px}.dsr-card strong{font-size:18px;overflow-wrap:anywhere}.dsr-note{background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:9px;color:#475569;font-size:12px;line-height:1.9;margin-top:14px}@media(max-width:760px){.dsr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.dsr-card strong{font-size:15px}}\`}</style>
+    <div className="panel">
+      <div className="panel-head"><div><h3>گزارش جامع روزانه و ماهانه دواخانه</h3><p>خریداری، فروشات، مصارف، دریافت‌ها، پرداخت‌ها و برگشتی‌ها</p></div><div className="head-actions"><button className="outline" onClick={()=>openReport(false)} disabled={!rows.length}><Eye size={15}/> نمایش</button><button className="outline" onClick={()=>openReport(true)} disabled={!rows.length}><Printer size={15}/> چاپ A4</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
+      <div className="dsr-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><div className="head-actions"><button className={mode==='daily'?'primary':'outline'} onClick={()=>setMode('daily')}><CalendarDays size={15}/> روزانه</button><button className={mode==='monthly'?'primary':'outline'} onClick={()=>setMode('monthly')}>ماهانه</button></div></div>
+      {error&&<div className="alert error">{error}</div>}
+      <div className="dsr-cards">
+        <div className="dsr-card"><span>مجموع فروشات</span><strong>{fmt(report.sales)}</strong></div>
+        <div className="dsr-card"><span>مجموع خریداری</span><strong>{fmt(report.purchases)}</strong></div>
+        <div className="dsr-card"><span>مجموع مصارف</span><strong>{fmt(report.expenses)}</strong></div>
+        <div className="dsr-card"><span>دریافت از مشتریان</span><strong>{fmt(report.receipts)}</strong></div>
+        <div className="dsr-card"><span>پرداخت به فروشندگان</span><strong>{fmt(report.payments)}</strong></div>
+        <div className="dsr-card"><span>برگشت از فروش</span><strong>{fmt(report.salesReturns)}</strong></div>
+        <div className="dsr-card"><span>برگشت به فروشنده</span><strong>{fmt(report.purchaseReturns)}</strong></div>
+        <div className="dsr-card"><span>خالص نقد ثبت‌شده</span><strong>{fmt(report.cashIn-report.cashOut)}</strong></div>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':'ماه'}</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
+        {rows.map((r,i)=><tr key={r.date}><td>{i+1}</td><td><b>{r.date}</b></td><td>{fmt(r.sales)}</td><td>{fmt(r.purchases)}</td><td>{fmt(r.customerReceipts)}</td><td>{fmt(r.supplierPayments)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
+        {!rows.length&&<tr><td colSpan="9">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
+      </tbody></table></div>
+      <div className="dsr-note">ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند. روش پرداخت برای مصارف و پرداخت اولیه بل‌های خرید و فروش در دیتابیس ثبت نشده است؛ بنابراین «خالص نقد ثبت‌شده» فقط دریافت‌ها و پرداخت‌هایی را نشان می‌دهد که روش آن‌ها صریحاً «نقد» ثبت شده باشد. این رقم موجودی واقعی صندوق نیست؛ برای محاسبه موجودی نقدی واقعی باید موجودی افتتاحیه صندوق و روش پرداخت مصارف نیز ثبت شود.</div>
+    </div>
+  </div>
+}
