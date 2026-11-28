@@ -461,7 +461,7 @@ export default function App() {
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} products={products} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='returns'&&<Returns orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} parties={parties} onRefresh={()=>loadData()} />}
         {page==='profit-loss'&&<ProfitLoss orgId={org?.id} branchId={branchId} />}
-        {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} parties={parties} />}
+        {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} branches={branches} parties={parties} />}
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
         {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',payment_type:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
