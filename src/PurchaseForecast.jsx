@@ -54,7 +54,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   const phone=rawPhone.replace(/[^0-9]/g,'').replace(/^0/,'93')
   if(!phone){alert('شماره واتساپ فروشنده یا مشتری را وارد یا انتخاب کنید.');return}
   const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار پیشنهادی: ${money(r.reorder)} ${r.unit}`)
-  const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\\n')
+  const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\n')
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer')
  }
  function showSelected(){
