@@ -20,7 +20,8 @@ const nav = [
   { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
   { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
   { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
-  { id:'stock', label:'موجودی گدام', icon:Warehouse }
+  { id:'stock', label:'موجودی گدام', icon:Warehouse },
+  { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 }
 ]
 
 function Field({label, children}) {
@@ -62,6 +63,8 @@ export default function App() {
   const [supplierPayments,setSupplierPayments]=useState([])
   const [customerBills,setCustomerBills]=useState([])
   const [customerPayments,setCustomerPayments]=useState([])
+  const [expenses,setExpenses]=useState([])
+  const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:''})
   const [customerReceiptForm,setCustomerReceiptForm]=useState({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
@@ -128,11 +131,12 @@ export default function App() {
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','customer').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
       supabase.from('customer_payments').select('id,customer_id,sale_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
-      supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart())
+      supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
+      supabase.from('expenses').select('id,expense_date,category,description,amount,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
     for(const r of results)if(r.error)throw r.error
-    const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm]=results.map(r=>r.data||[])
-    setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp)
+    const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
+    setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp);setExpenses(ex)
     setStats({
       products:p.length,
       stock:st.reduce((a,x)=>a+Number(x.quantity||0),0),
@@ -174,6 +178,25 @@ export default function App() {
     if(error)setError(errText(error));else{setNotice('طرف حساب ثبت شد.');setModal('');setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
     setSaving(false)
   }
+  async function saveExpense(e) {
+    e.preventDefault()
+    if(saving)return
+    const amount=Number(expenseForm.amount)
+    if(!expenseForm.category.trim()||!Number.isFinite(amount)||amount<=0){setError('نوع مصرف و مبلغ درست را وارد کنید.');return}
+    setSaving(true);setError('')
+    const {error}=await supabase.from('expenses').insert({org_id:org.id,branch_id:branchId,expense_date:expenseForm.expense_date||today(),category:expenseForm.category.trim(),description:expenseForm.description.trim()||null,amount})
+    if(error)setError('مصرف ثبت نشد: '+errText(error))
+    else{setNotice('مصرف دواخانه ثبت شد.');setModal('');setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:''});await loadData()}
+    setSaving(false)
+  }
+  async function deleteExpense(id){
+    if(!window.confirm('این مصرف حذف شود؟'))return
+    setBusy(true);setError('')
+    const {error}=await supabase.from('expenses').delete().eq('id',id)
+    if(error)setError('مصرف حذف نشد: '+errText(error));else{setNotice('مصرف حذف شد.');await loadData()}
+    setBusy(false)
+  }
+
   async function saveCustomerReceipt(e) {
     e.preventDefault()
     if(saving)return
@@ -456,6 +479,17 @@ export default function App() {
             </div>
           </div>
         )}
+        {page==='expenses'&&(
+          <div className="stack">
+            <div className="panel">
+              <div className="panel-head"><div><h3>ثبت مصارف دواخانه</h3><p>مصارف در حساب همان شعبه ثبت می‌شود.</p></div><button className="primary" onClick={()=>setModal('expense')}><Plus size={17}/> ثبت مصرف جدید</button></div>
+              <div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>نوع مصرف</th><th>شرح</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
+                {expenses.map(x=><tr key={x.id}><td>{x.expense_date}</td><td><b>{x.category}</b></td><td>{x.description||'—'}</td><td>{money(x.amount,'AFN')}</td><td><button className="danger small" onClick={()=>deleteExpense(x.id)} disabled={busy}><Trash2 size={14}/> حذف</button></td></tr>)}
+              </tbody></table>{!expenses.length&&<Empty text="هنوز مصرفی در این شعبه ثبت نشده است."/>}</div>
+              <div className="transaction-total"><span>مجموع مصارف نمایش‌داده‌شده</span><strong>{money(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0),'AFN')}</strong></div>
+            </div>
+          </div>
+        )}
         {page === 'stock' && (
           <div className="panel">
             <div className="panel-head">
@@ -506,6 +540,13 @@ export default function App() {
       </div>
     </main>
 
+    {modal==='expense'&&<Modal title="ثبت مصرف دواخانه" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveExpense}>
+      <Field label="نوع مصرف"><select value={expenseForm.category} onChange={e=>setExpenseForm({...expenseForm,category:e.target.value})}>{['کرایه دکان','معاش کارمندان','برق و آب','انترنت و تیلفون','انتقال و ترانسپورت','ترمیمات','لوازم دفتری','مالیات و محصول','سایر'].map(x=><option key={x}>{x}</option>)}</select></Field>
+      <Field label="مبلغ مصرف (AFN)"><input type="number" required min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})} placeholder="مبلغ به افغانی"/></Field>
+      <Field label="تاریخ مصرف"><input type="date" required value={expenseForm.expense_date} onChange={e=>setExpenseForm({...expenseForm,expense_date:e.target.value})}/></Field>
+      <Field label="شرح / توضیحات (اختیاری)"><input value={expenseForm.description} onChange={e=>setExpenseForm({...expenseForm,description:e.target.value})} placeholder="توضیحات مصرف"/></Field>
+      <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت مصرف'}</button></div>
+    </form></Modal>}
     {modal==='product'&&<Modal title="افزودن جنس جدید" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveProduct}>
       <Field label="نام جنس *"><input required value={productForm.name} onChange={e=>setProductForm({...productForm,name:e.target.value})} placeholder="نام کامل جنس"/></Field>
       <Field label="نام جنریک"><input value={productForm.generic_name} onChange={e=>setProductForm({...productForm,generic_name:e.target.value})}/></Field>
