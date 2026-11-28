@@ -10,6 +10,7 @@ import Returns from './Returns'
 import ProfitLoss from './ProfitLoss'
 import StockReports from './StockReports'
 import PartyAccountReport from './PartyAccountReport'
+import DailySummaryReport from './DailySummaryReport'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -28,7 +29,8 @@ const nav = [
   { id:'stock', label:'موجودی گدام', icon:Warehouse },
   { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
   { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
-  { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList }
+  { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
+  { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays }
 ]
 
 function Field({label, children}) {
@@ -458,6 +460,7 @@ export default function App() {
         {page==='returns'&&<Returns orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} parties={parties} onRefresh={()=>loadData()} />}
         {page==='profit-loss'&&<ProfitLoss orgId={org?.id} branchId={branchId} />}
         {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} parties={parties} />}
+        {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
