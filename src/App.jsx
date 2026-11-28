@@ -76,7 +76,7 @@ export default function App() {
   const [customerPayments,setCustomerPayments]=useState([])
   const [expenses,setExpenses]=useState([])
   const [selectedExpense,setSelectedExpense]=useState(null)
-  const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:''})
+  const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:'',payment_method:'cash'})
   const [customerReceiptForm,setCustomerReceiptForm]=useState({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
@@ -144,7 +144,7 @@ export default function App() {
       supabase.from('customer_payments').select('id,customer_id,sale_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
-      supabase.from('expenses').select('id,expense_date,category,description,amount,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
+      supabase.from('expenses').select('id,expense_date,category,description,amount,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
     for(const r of results)if(r.error)throw r.error
     const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
@@ -196,9 +196,9 @@ export default function App() {
     const amount=Number(expenseForm.amount)
     if(!expenseForm.category.trim()||!Number.isFinite(amount)||amount<=0){setError('نوع مصرف و مبلغ درست را وارد کنید.');return}
     setSaving(true);setError('')
-    const {error}=await supabase.from('expenses').insert({org_id:org.id,branch_id:branchId,expense_date:expenseForm.expense_date||today(),category:expenseForm.category.trim(),description:expenseForm.description.trim()||null,amount})
+    const {error}=await supabase.from('expenses').insert({org_id:org.id,branch_id:branchId,expense_date:expenseForm.expense_date||today(),category:expenseForm.category.trim(),description:expenseForm.description.trim()||null,amount,payment_method:expenseForm.payment_method||'cash'})
     if(error)setError('مصرف ثبت نشد: '+errText(error))
-    else{setNotice('مصرف دواخانه ثبت شد.');setModal('');setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:''});await loadData()}
+    else{setNotice('مصرف دواخانه ثبت شد.');setModal('');setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',payment_method:'cash'});await loadData()}
     setSaving(false)
   }
   async function deleteExpense(id){
@@ -518,8 +518,8 @@ export default function App() {
           <div className="stack">
             <div className="panel">
               <div className="panel-head"><div><h3>ثبت مصارف دواخانه</h3><p>مصارف در حساب همان شعبه ثبت می‌شود.</p></div><div className="head-actions"><button className="outline" onClick={printExpenseList} disabled={!expenses.length}><Printer size={15}/> چاپ فهرست</button><button className="primary" onClick={()=>setModal('expense')}><Plus size={17}/> ثبت مصرف جدید</button></div></div>
-              <div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
-                {expenses.map((x,i)=><tr key={x.id}><td>{i+1}</td><td><b>{x.category}</b></td><td>{[x.expense_date,x.description].filter(Boolean).join(' - ')||'—'}</td><td>{money(x.amount,'AFN')}</td><td><div className="head-actions"><button className="outline small" onClick={()=>setSelectedExpense(x)}>نمایش</button><button className="outline small" onClick={()=>printExpense(x)}><Printer size={14}/> چاپ</button><button className="danger small" onClick={()=>deleteExpense(x.id)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td></tr>)}
+              <div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>نوع پرداخت</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>
+                {expenses.map((x,i)=><tr key={x.id}><td>{i+1}</td><td><b>{x.category}</b></td><td>{[x.expense_date,x.description].filter(Boolean).join(' - ')||'—'}</td><td>{x.payment_method==='bank'?'بانکی':x.payment_method==='hawala'?'حواله':'نقدی'}</td><td>{money(x.amount,'AFN')}</td><td><div className="head-actions"><button className="outline small" onClick={()=>setSelectedExpense(x)}>نمایش</button><button className="outline small" onClick={()=>printExpense(x)}><Printer size={14}/> چاپ</button><button className="danger small" onClick={()=>deleteExpense(x.id)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td></tr>)}
               </tbody></table>{!expenses.length&&<Empty text="هنوز مصرفی در این شعبه ثبت نشده است."/>}</div>
               {selectedExpense&&<Modal title="نمایش مصرف دواخانه" onClose={()=>setSelectedExpense(null)}><div className="table-wrap"><table><thead><tr><th>شماره</th><th>اسم جنس</th><th>تفصیلات قیمت</th><th>مبلغ</th></tr></thead><tbody><tr><td>{expenses.findIndex(x=>x.id===selectedExpense.id)+1}</td><td>{selectedExpense.category}</td><td>{[selectedExpense.expense_date,selectedExpense.description].filter(Boolean).join(' - ')||'—'}</td><td>{money(selectedExpense.amount,'AFN')}</td></tr></tbody></table></div><div className="form-actions"><button className="outline" onClick={()=>setSelectedExpense(null)}>بستن</button><button className="primary" onClick={()=>printExpense(selectedExpense)}><Printer size={15}/> چاپ</button></div></Modal>}
               <div className="transaction-total"><span>مجموع مصارف نمایش‌داده‌شده</span><strong>{money(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0),'AFN')}</strong></div>
@@ -534,6 +534,7 @@ export default function App() {
       <Field label="نوع مصرف"><select value={expenseForm.category} onChange={e=>setExpenseForm({...expenseForm,category:e.target.value})}>{['کرایه دکان','معاش کارمندان','برق و آب','انترنت و تیلفون','انتقال و ترانسپورت','ترمیمات','لوازم دفتری','مالیات و محصول','سایر'].map(x=><option key={x}>{x}</option>)}</select></Field>
       <Field label="مبلغ مصرف (AFN)"><input type="number" required min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})} placeholder="مبلغ به افغانی"/></Field>
       <Field label="تاریخ مصرف"><input type="date" required value={expenseForm.expense_date} onChange={e=>setExpenseForm({...expenseForm,expense_date:e.target.value})}/></Field>
+      <Field label="نوع پرداخت"><select value={expenseForm.payment_method} onChange={e=>setExpenseForm({...expenseForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></Field>
       <Field label="شرح / توضیحات (اختیاری)"><input value={expenseForm.description} onChange={e=>setExpenseForm({...expenseForm,description:e.target.value})} placeholder="توضیحات مصرف"/></Field>
       <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت مصرف'}</button></div>
     </form></Modal>}
