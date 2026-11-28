@@ -3,7 +3,7 @@ import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart,
-  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone
+  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
 
