@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
 import Returns from './Returns'
+import ProfitLoss from './ProfitLoss'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -23,7 +24,8 @@ const nav = [
   { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
   { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
   { id:'stock', label:'موجودی گدام', icon:Warehouse },
-  { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 }
+  { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
+  { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity }
 ]
 
 function Field({label, children}) {
@@ -451,6 +453,7 @@ export default function App() {
         {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} products={products} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} products={products} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='returns'&&<Returns orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} parties={parties} onRefresh={()=>loadData()} />}
+        {page==='profit-loss'&&<ProfitLoss orgId={org?.id} branchId={branchId} />}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
