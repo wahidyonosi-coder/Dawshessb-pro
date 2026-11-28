@@ -328,7 +328,53 @@ export default function App() {
         )}
         {page==='purchases'&&<Transactions kind="purchase" rows={purchases} parties={parties} onAdd={()=>resetTransaction('purchase')} onRefresh={()=>loadData()} />}
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
-        {page==='stock'&&<div className="panel"><div className="panel-head"><div><h3>موجودی گدام</h3><p>موجودی بر اساس اسناد ثبت‌شده و بچ‌ها</p></div><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button></div><div className="table-wrap"><table><thead><tr><th>نام جنس</th><th>موجودی</th><th>واحد</th><th>حداقل موجودی</th><th>وضعیت</th></tr></thead><tbody>{stock.map((s,i)=>{const p=productById(s.product_id);if(!p)return null;return <tr key={i}><td><b>{p.name}</b></td><td className="number">{money(s.quantity,'')}</td><td>{p.main_unit||'بسته'}</td><td>{p.min_stock||0}</td><td><span className={'status '+(Number(s.quantity)<=Number(p.min_stock)?'low-status':'active-status')}>{Number(s.quantity)<=Number(p.min_stock)?'کم‌موجود':'موجود'}</span></td></tr>})}</tbody></table>{!stock.length&&<Empty text="موجودی برای این گدام ثبت نشده است."/></div></div>}
+        {page === 'stock' && (
+          <div className="panel">
+            <div className="panel-head">
+              <div>
+                <h3>موجودی گدام</h3>
+                <p>موجودی بر اساس اسناد ثبت‌شده و بچ‌ها</p>
+              </div>
+              <button className="outline" onClick={() => loadData()}>
+                <RefreshCw size={16} /> تازه‌سازی
+              </button>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>نام جنس</th>
+                    <th>موجودی</th>
+                    <th>واحد</th>
+                    <th>حداقل موجودی</th>
+                    <th>وضعیت</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stock.map((s, i) => {
+                    const p = productById(s.product_id)
+                    if (!p) return null
+                    const isLow = Number(s.quantity) <= Number(p.min_stock)
+                    return (
+                      <tr key={i}>
+                        <td><b>{p.name}</b></td>
+                        <td className="number">{money(s.quantity, '')}</td>
+                        <td>{p.main_unit || 'بسته'}</td>
+                        <td>{p.min_stock || 0}</td>
+                        <td>
+                          <span className={'status ' + (isLow ? 'low-status' : 'active-status')}>
+                            {isLow ? 'کم‌موجود' : 'موجود'}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {!stock.length && <Empty text="موجودی برای این گدام ثبت نشده است." />}
+            </div>
+          </div>
+        )}
       </div>
     </main>
 
