@@ -184,10 +184,17 @@ export default function App() {
       if(!isPurchase&&(!Number.isFinite(paid)||paid<0||paid>total))throw new Error('مبلغ پرداخت‌شده درست نیست.')
       if(!isPurchase&&form.payment_type==='partial'&&(paid<=0||paid>=total))throw new Error('در فروش قسمی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مجموع بل باشد.')
       const table=isPurchase?'purchases':'sales'
+      const {data:numberRows,error:numberError}=await supabase.from(table).select('invoice_no').eq('org_id',org.id).eq('branch_id',branchId)
+      if(numberError)throw numberError
+      const lastNumber=(numberRows||[]).reduce((max,row)=>{
+        const value=String(row.invoice_no||'').trim()
+        return /^\\d+$/.test(value)?Math.max(max,Number(value)):max
+      },0)
+      const nextInvoiceNo=String(lastNumber+1).padStart(2,'0')
       const head={
         org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
         [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
-        invoice_no:form.invoice_no.trim()||((isPurchase?'PUR-':'SAL-')+Date.now()),
+        invoice_no:nextInvoiceNo,
         currency:form.currency,exchange_rate:1,total,paid,
         [isPurchase?'purchase_date':'sale_date']:form[isPurchase?'purchase_date':'sale_date'],
         status:'draft'
@@ -410,7 +417,7 @@ export default function App() {
     {(modal==='purchase'||modal==='sale')&&<Modal title={modal==='purchase'?'ثبت خریداری جدید':'ثبت فروش جدید'} onClose={()=>setModal('')} wide><form onSubmit={e=>saveTransaction(modal,e)}>
       <div className="form-grid three">
         <Field label={modal==='purchase'?'فروشنده':'مشتری'}><select value={modal==='purchase'?purchaseForm.supplier_id:saleForm.customer_id} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,supplier_id:e.target.value}):setSaleForm({...saleForm,customer_id:e.target.value})}><option value="">نقدی / بدون طرف حساب</option>{parties.filter(p=>modal==='purchase'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)).map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
-        <Field label="شماره بل"><input value={modal==='purchase'?purchaseForm.invoice_no:saleForm.invoice_no} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,invoice_no:e.target.value}):setSaleForm({...saleForm,invoice_no:e.target.value})} placeholder="خودکار در صورت خالی بودن"/></Field>
+        <Field label="شماره بل (خودکار)"><input value="" readOnly placeholder="۰۱، ۰۲، ۰۳ ..."/></Field>
         <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field><Field label="ارز سند"><select value={modal==='purchase'?purchaseForm.currency:saleForm.currency} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,currency:e.target.value}):setSaleForm({...saleForm,currency:e.target.value})}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></Field>
         {modal==='sale'&&<><Field label="نوع پرداخت"><select value={saleForm.payment_type} onChange={e=>setSaleForm({...saleForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?saleForm.paid_amount:''})}><option value="cash">نقدی</option><option value="credit">نسیه</option><option value="partial">پرداخت قسمی</option></select></Field>{saleForm.payment_type==='partial'&&<Field label="مبلغ پرداخت‌شده"><input type="number" min="0.01" step="0.01" value={saleForm.paid_amount} onChange={e=>setSaleForm({...saleForm,paid_amount:e.target.value})} placeholder="مبلغ دریافت‌شده"/></Field>}</>}
       </div>
