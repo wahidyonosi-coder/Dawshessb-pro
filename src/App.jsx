@@ -126,7 +126,9 @@ export default function App() {
       stock:st.reduce((a,x)=>a+Number(x.quantity||0),0),
       purchases:pm.length,sales:sm.length,
       purchaseTotal:pm.reduce((a,x)=>a+Number(x.total||0),0),
-      saleTotal:sm.reduce((a,x)=>a+Number(x.total||0),0)
+      saleTotal:sm.reduce((a,x)=>a+Number(x.total||0),0),
+      purchaseByCurrency:pm.reduce((a,x)=>({...a,[x.currency||'AFN']:(a[x.currency||'AFN']||0)+Number(x.total||0)}),{}),
+      saleByCurrency:sm.reduce((a,x)=>({...a,[x.currency||'AFN']:(a[x.currency||'AFN']||0)+Number(x.total||0)}),{})
     })
   }
 
@@ -278,21 +280,26 @@ export default function App() {
   </div>
 }
 
+function moneyBreakdown(values={}) {
+  return Object.entries(values).filter(([,amount])=>Number(amount)!==0).map(([currency,amount])=>money(amount,currency)).join(' / ') || money(0,'AFN')
+}
+
 function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,onAddSale,onRefresh}) {
   const cards=[
     {label:'تعداد اجناس',value:stats.products,unit:'جنس',icon:Package,tone:'mint'},
     {label:'موجودی کل',value:money(stats.stock,''),unit:'واحد',icon:Boxes,tone:'blue'},
-    {label:'خریدهای ماه',value:money(stats.purchaseTotal),unit:stats.purchases+' سند',icon:ArrowDownLeft,tone:'amber'},
-    {label:'فروشات ماه',value:money(stats.saleTotal),unit:stats.sales+' سند',icon:ArrowUpRight,tone:'violet'}
+    {label:'خریدهای ماه',value:moneyBreakdown(stats.purchaseByCurrency),unit:stats.purchases+' سند',icon:ArrowDownLeft,tone:'amber'},
+    {label:'فروشات ماه',value:moneyBreakdown(stats.saleByCurrency),unit:stats.sales+' سند',icon:ArrowUpRight,tone:'violet'}
   ]
   return <div className="dashboard">
     <div className="welcome-row"><div><span className="eyebrow">خلاصه وضعیت</span><h1>خوش آمدید 👋</h1><p>وضعیت عمومی دواخانه را از این‌جا مدیریت کنید.</p></div><button className="outline" onClick={onRefresh}><RefreshCw size={16}/> تازه‌سازی</button></div>
     <div className="stats-grid">{cards.map(c=><div className="stat-card" key={c.label}><div className={'stat-icon '+c.tone}><c.icon size={20}/></div><span>{c.label}</span><strong>{c.value}</strong><small>{c.unit}</small></div>)}</div>
     <div className="quick-actions"><button className="quick-card" onClick={onAddSale}><span className="quick-icon sale"><ShoppingBag/></span><span><b>فروش جدید</b><small>ثبت فروش و صدور بل</small></span><Plus size={18}/></button><button className="quick-card" onClick={onAddPurchase}><span className="quick-icon purchase"><ShoppingCart/></span><span><b>ثبت خریداری</b><small>افزودن جنس به موجودی</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('products')}><span className="quick-icon items"><Package/></span><span><b>فهرست اجناس</b><small>جستجو و افزودن جنس</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('parties')}><span className="quick-icon people"><Users/></span><span><b>طرف حساب‌ها</b><small>مشتری و فروشنده</small></span><Plus size={18}/></button></div>
     <div className="dashboard-columns">
-      <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
-      <div className="panel"><div className="panel-head"><div><h3>خریداری جدید</h3><p>آخرین اسناد خرید</p></div><button className="text-btn" onClick={()=>onPage('purchases')}>مشاهده همه</button></div>{purchases.length?<div className="recent-list">{purchases.slice(0,5).map(p=><div className="recent-row" key={p.id}><span className="recent-icon purchase"><ArrowDownLeft size={17}/></span><div><b>{p.invoice_no||'بل خرید'}</b><small>{p.purchase_date}</small></div><strong>{money(p.total,p.currency)}</strong></div>)}</div>:<Empty text="خریداری جدیدی ثبت نشده است."/>}</div>
+      <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list horizontal-recent">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
+      <div className="panel"><div className="panel-head"><div><h3>خریداری جدید</h3><p>آخرین اسناد خرید</p></div><button className="text-btn" onClick={()=>onPage('purchases')}>مشاهده همه</button></div>{purchases.length?<div className="recent-list horizontal-recent">{purchases.slice(0,5).map(p=><div className="recent-row" key={p.id}><span className="recent-icon purchase"><ArrowDownLeft size={17}/></span><div><b>{p.invoice_no||'بل خرید'}</b><small>{p.purchase_date}</small></div><strong>{money(p.total,p.currency)}</strong></div>)}</div>:<Empty text="خریداری جدیدی ثبت نشده است."/>}</div>
     </div>
+    <div className="panel financial-summary"><div className="panel-head"><div><h3>خلاصه مالی ماه جاری</h3><p>مجموع اسناد ثبت‌شده از آغاز ماه</p></div></div><div className="financial-grid"><div><span>مجموع خریداری</span><strong>{moneyBreakdown(stats.purchaseByCurrency)}</strong><small>{stats.purchases} سند</small></div><div><span>مجموع فروشات</span><strong>{moneyBreakdown(stats.saleByCurrency)}</strong><small>{stats.sales} سند</small></div></div></div>
     <div className="panel low-stock-panel"><div className="panel-head"><div><h3>هشدار موجودی کم</h3><p>اجناسی که به حداقل موجودی رسیده‌اند</p></div><button className="text-btn" onClick={()=>onPage('stock')}>مشاهده گدام</button></div>{stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).length?stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).slice(0,5).map(s=><div className="low-row" key={s.product_id}><span>{products.find(p=>p.id===s.product_id)?.name}</span><b>{s.quantity}</b></div>):<div className="ok-stock"><Check size={17}/> در حال حاضر جنس کم‌موجودی شناسایی نشد.</div>}</div>
   </div>
 }
