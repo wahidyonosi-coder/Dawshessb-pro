@@ -15,8 +15,8 @@ const errText = e => e?.message || 'عملیات انجام نشد. دوباره
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
   { id:'products', label:'فهرست اجناس', icon:Package },
-  { id:'purchases', label:'بیل خرید', icon:ShoppingCart }
-  { id:'sales', label:'بیل فروش', icon:ShoppingBag }
+  { id:'purchases', label:'بیل خرید', icon:ShoppingCart },
+  { id:'sales', label:'بیل فروش', icon:ShoppingBag },
   { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
   { id:'stock', label:'موجودی گدام', icon:Warehouse }
 ]
