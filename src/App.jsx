@@ -59,7 +59,7 @@ export default function App() {
   const [sales,setSales]=useState([])
   const [supplierBills,setSupplierBills]=useState([])
   const [supplierPayments,setSupplierPayments]=useState([])
-  const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),receipt_no:'',notes:''})
+  const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
   const [search,setSearch]=useState('')
   const [modal,setModal]=useState('')
@@ -120,7 +120,7 @@ export default function App() {
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
       supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','supplier').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
-      supabase.from('supplier_payments').select('id,supplier_id,purchase_id,amount,currency,payment_date,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
+      supabase.from('supplier_payments').select('id,supplier_id,purchase_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart())
     ])
@@ -177,12 +177,13 @@ export default function App() {
         p_amount:amount,
         p_payment_date:paymentForm.payment_date||today(),
         p_receipt_no:null,
-        p_notes:paymentForm.notes||null
+        p_notes:paymentForm.notes||null,
+        p_payment_method:paymentForm.payment_method||'cash'
       })
       if(error)throw error
       setNotice('پرداخت فروشنده ثبت شد. شماره رسید: '+(data?.receipt_no||'—'))
       setModal('')
-      setPaymentForm({purchase_id:'',amount:'',payment_date:today(),receipt_no:'',notes:''})
+      setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
       await loadData()
     } catch(err){setError('پرداخت ثبت نشد: '+errText(err))}
     setSaving(false)
@@ -384,7 +385,7 @@ export default function App() {
                     <td><b>{b.invoice_no||'—'}</b></td><td>{partyById(b.party_id)?.name||'فروشنده'}</td>
                     <td>{b.invoice_date||'—'}</td><td>{money(b.invoice_total,b.currency)}</td>
                     <td>{money(b.paid_amount,b.currency)}</td><td><b>{money(b.remaining_amount,b.currency)}</b></td>
-                    <td><button className="primary small" onClick={()=>{setPaymentForm({purchase_id:b.invoice_id,amount:String(b.remaining_amount),payment_date:today(),receipt_no:'',notes:''});setModal('supplier-payment')}}>ثبت پرداخت</button></td>
+                    <td><button className="primary small" onClick={()=>{setPaymentForm({purchase_id:b.invoice_id,amount:String(b.remaining_amount),payment_date:today(),payment_method:'cash',receipt_no:'',notes:''});setModal('supplier-payment')}}>ثبت پرداخت</button></td>
                   </tr>
                 ))}</tbody>
               </table>{!supplierBills.length&&<Empty text="بل خرید دارای بدهی پیدا نشد."/>}</div>
@@ -392,8 +393,8 @@ export default function App() {
             <div className="panel">
               <div className="panel-head"><div><h3>تاریخچه پرداخت فروشندگان</h3><p>آخرین ۱۰۰ پرداخت ثبت‌شده در این شعبه</p></div></div>
               <div className="table-wrap"><table>
-                <thead><tr><th>تاریخ</th><th>فروشنده</th><th>شماره بل</th><th>شماره رسید</th><th>مبلغ</th><th>یادداشت</th></tr></thead>
-                <tbody>{supplierPayments.map(p=><tr key={p.id}><td>{p.payment_date}</td><td>{partyById(p.supplier_id)?.name||'—'}</td><td>{p.purchase_id?(supplierBills.find(b=>b.invoice_id===p.purchase_id)?.invoice_no||'بل ثبت‌شده'):'پرداخت آزاد'}</td><td>{p.receipt_no||'—'}</td><td><b>{money(p.amount,p.currency)}</b></td><td>{p.notes||'—'}</td></tr>)}</tbody>
+                <thead><tr><th>تاریخ</th><th>فروشنده</th><th>شماره بل</th><th>شماره رسید</th><th>نوعیت پرداخت</th><th>مبلغ</th><th>یادداشت</th></tr></thead>
+                <tbody>{supplierPayments.map(p=><tr key={p.id}><td>{p.payment_date}</td><td>{partyById(p.supplier_id)?.name||'—'}</td><td>{p.purchase_id?(supplierBills.find(b=>b.invoice_id===p.purchase_id)?.invoice_no||'بل ثبت‌شده'):'پرداخت آزاد'}</td><td>{p.receipt_no||'—'}</td><td>{p.payment_method==='bank'?'بانکی':p.payment_method==='hawala'?'حواله':'نقدی'}</td><td><b>{money(p.amount,p.currency)}</b></td><td>{p.notes||'—'}</td></tr>)}</tbody>
               </table>{!supplierPayments.length&&<Empty text="هنوز پرداختی ثبت نشده است."/>}</div>
             </div>
           </div>
@@ -467,7 +468,9 @@ export default function App() {
     {modal==='supplier-payment'&&<Modal title="ثبت پرداخت به فروشنده" onClose={()=>setModal('')}>
       <form className="form-grid" onSubmit={saveSupplierPayment}>
         <Field label="بل خرید"><select required value={paymentForm.purchase_id} onChange={e=>setPaymentForm({...paymentForm,purchase_id:e.target.value,amount:String(supplierBills.find(b=>b.invoice_id===e.target.value)?.remaining_amount||'')})}><option value="">انتخاب بل</option>{supplierBills.map(b=><option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no||'—'} · {partyById(b.party_id)?.name||'فروشنده'} · مانده {money(b.remaining_amount,b.currency)}</option>)}</select></Field>
+        <Field label="نوعیت پرداخت"><select value={paymentForm.payment_method} onChange={e=>setPaymentForm({...paymentForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></Field>
         <Field label="مبلغ پرداخت"><input type="number" required min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
+        <Field label="باقی‌مانده بدهی"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7')}}>{money(Math.max(0,Number(supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)?.remaining_amount||0)-Number(paymentForm.amount||0)),supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)?.currency||'AFN')}</div></Field>
         <Field label="تاریخ پرداخت"><input type="date" required value={paymentForm.payment_date} onChange={e=>setPaymentForm({...paymentForm,payment_date:e.target.value})}/></Field>
         <Field label="شماره رسید"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7)'}}>به‌صورت خودکار: Rec .01، Rec .02، Rec .03 ...</div></Field>
         <Field label="یادداشت (اختیاری)"><input value={paymentForm.notes} onChange={e=>setPaymentForm({...paymentForm,notes:e.target.value})}/></Field>
