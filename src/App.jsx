@@ -144,6 +144,9 @@ export default function App() {
   const partyById=id=>parties.find(p=>p.id===id)
   const lineTotal=lines.reduce((a,l)=>a+Math.max(0,Number(l.quantity||0)*Number(l.unit_price||0)-Number(l.discount||0)),0)
   const currentTitle=nav.find(n=>n.id===page)?.label||'داشبورد'
+  const selectedSupplierBill=supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)
+  const supplierPaymentRemaining=Math.max(0,Number(selectedSupplierBill?.remaining_amount||0)-Number(paymentForm.amount||0))
+  const supplierPaymentCurrency=selectedSupplierBill?.currency||'AFN'
 
   async function saveProduct(e) {
     e.preventDefault(); if(saving||!productForm.name.trim())return
@@ -470,7 +473,7 @@ export default function App() {
         <Field label="بل خرید"><select required value={paymentForm.purchase_id} onChange={e=>setPaymentForm({...paymentForm,purchase_id:e.target.value,amount:String(supplierBills.find(b=>b.invoice_id===e.target.value)?.remaining_amount||'')})}><option value="">انتخاب بل</option>{supplierBills.map(b=><option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no||'—'} · {partyById(b.party_id)?.name||'فروشنده'} · مانده {money(b.remaining_amount,b.currency)}</option>)}</select></Field>
         <Field label="نوعیت پرداخت"><select value={paymentForm.payment_method} onChange={e=>setPaymentForm({...paymentForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></Field>
         <Field label="مبلغ پرداخت"><input type="number" required min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
-        <Field label="باقی‌مانده بدهی"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7')}}>{money(Math.max(0,Number(supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)?.remaining_amount||0)-Number(paymentForm.amount||0)),supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)?.currency||'AFN')}</div></Field>
+        <Field label="باقی‌مانده بدهی"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7')}}>{money(supplierPaymentRemaining,supplierPaymentCurrency)}</div></Field>
         <Field label="تاریخ پرداخت"><input type="date" required value={paymentForm.payment_date} onChange={e=>setPaymentForm({...paymentForm,payment_date:e.target.value})}/></Field>
         <Field label="شماره رسید"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7)'}}>به‌صورت خودکار: Rec .01، Rec .02، Rec .03 ...</div></Field>
         <Field label="یادداشت (اختیاری)"><input value={paymentForm.notes} onChange={e=>setPaymentForm({...paymentForm,notes:e.target.value})}/></Field>
