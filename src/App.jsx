@@ -73,7 +73,7 @@ export default function App() {
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s))
     return ()=>subscription.unsubscribe()
   },[])
-  useEffect(()=>{ if(session?.user) loadWorkspace() },[session?.user?.id,branchId])
+  useEffect(()=>{ if(session?.user) loadWorkspace() },[session?.user?.id,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
 
   async function signIn(e) {
@@ -110,7 +110,7 @@ export default function App() {
     const results=await Promise.all([
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
       supabase.from('parties').select('id,name,party_type,phone,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
-      supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br),
+      supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',warehouseId),
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
       supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
