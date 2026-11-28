@@ -159,7 +159,7 @@ export default function App() {
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
     const {data,error}=await supabase.from('products').insert(payload).select('id').single()
     if(error)setError(errText(error))
-    else {await loadData();setLines(old=>old.map((l,i)=>i===0&&!l.product_id?{...l,product_id:data.id,unit_price:String(kindPrice(data.id))}:l));setQuickProduct(false);setNotice('جنس ثبت شد و به سند اضافه گردید.')}
+    else {await loadData();setLines(old=>old.map((l,i)=>i===0&&!l.product_id?{...l,product_id:data.id,unit_price:String(modal==='purchase'?productForm.purchase_price:productForm.sale_price)}:l));setQuickProduct(false);setNotice('جنس ثبت شد و به سند اضافه گردید.')}
     setSaving(false)
   }
   function kindPrice(id){const p=products.find(x=>x.id===id);return p?.purchase_price||0}
@@ -254,7 +254,7 @@ export default function App() {
       <div className="form-grid three">
         <Field label={modal==='purchase'?'فروشنده':'مشتری'}><select value={modal==='purchase'?purchaseForm.supplier_id:saleForm.customer_id} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,supplier_id:e.target.value}):setSaleForm({...saleForm,customer_id:e.target.value})}><option value="">نقدی / بدون طرف حساب</option>{parties.filter(p=>modal==='purchase'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)).map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
         <Field label="شماره بل"><input value={modal==='purchase'?purchaseForm.invoice_no:saleForm.invoice_no} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,invoice_no:e.target.value}):setSaleForm({...saleForm,invoice_no:e.target.value})} placeholder="خودکار در صورت خالی بودن"/></Field>
-        <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field>
+        <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field><Field label="ارز سند"><select value={modal==='purchase'?purchaseForm.currency:saleForm.currency} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,currency:e.target.value}):setSaleForm({...saleForm,currency:e.target.value})}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></Field>
       </div>
       <div className="lines-head"><h4>اجناس سند</h4><button type="button" className="outline small" onClick={()=>setLines([...lines,blankLine()])}><Plus size={15}/> افزودن جنس</button></div>
       <div className="line-list">{lines.map((l,i)=><div className="line-row" key={i}>
