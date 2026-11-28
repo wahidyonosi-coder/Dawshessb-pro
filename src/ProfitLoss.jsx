@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase'
+import { CalendarDays, RefreshCw, Printer, TrendingUp, TrendingDown, Wallet } from 'lucide-react'
+
+const today = () => {
+  const d = new Date()
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+}
+const firstDay = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01' }
+const fmt = (n,c='AFN') => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
+const totalOf = (rows, key='total') => (rows||[]).reduce((s,x)=>s+Number(x[key]||0),0)
+
+export default function ProfitLoss({orgId,branchId}) {
+  const [from,setFrom]=useState(firstDay())
+  const [to,setTo]=useState(today())
+  const [data,setData]=useState(null)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+
+  const load = useCallback(async () => {
+    if(!orgId||!branchId)return
+    if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
+    setBusy(true);setError('')
+    try {
+      const [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes] = await Promise.all([
+        supabase.from('sales').select('id,total,currency,exchange_rate,sale_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to),
+        supabase.from('sales_returns').select('id,sale_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
+        supabase.from('purchase_returns').select('id,purchase_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
+        supabase.from('expenses').select('id,expense_date,category,amount').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to)
+      ])
+      for(const r of [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes])if(r.error)throw r.error
+      const sales=salesRes.data||[], salesReturns=salesReturnsRes.data||[], purchaseReturns=purchaseReturnsRes.data||[], expenses=expensesRes.data||[]
+      const saleIds=sales.map(x=>x.id), returnIds=salesReturns.map(x=>x.id), purchaseIds=[...new Set(purchaseReturns.map(x=>x.purchase_id).filter(Boolean))]
+      let saleItems=[], allocations=[], saleReturnItems=[], returnPurchases=[]
+      if(saleIds.length){
+        const {data:d,error:e}=await supabase.from('sale_items').select('id,sale_id').in('sale_id',saleIds)
+        if(e)throw e
+        saleItems=d||[]
+        if(saleItems.length){
+          const {data:a,error:ae}=await supabase.from('stock_allocations').select('sale_item_id,quantity,unit_cost').eq('branch_id',branchId).in('sale_item_id',saleItems.map(x=>x.id))
+          if(ae)throw ae
+          allocations=a||[]
+        }
+      }
+      if(returnIds.length){
+        const {data:d,error:e}=await supabase.from('sales_return_items').select('return_id,quantity,unit_cost,disposition').in('return_id',returnIds)
+        if(e)throw e
+        saleReturnItems=d||[]
+      }
+      if(purchaseIds.length){
+        const {data:d,error:e}=await supabase.from('purchases').select('id,currency').in('id',purchaseIds)
+        if(e)throw e
+        returnPurchases=d||[]
+      }
+      // Returns may belong to a sale from an earlier period; retrieve its currency for correct grouping.
+      const missingSaleIds=[...new Set(salesReturns.map(x=>x.sale_id).filter(id=>id&&!saleIds.includes(id)))]
+      let oldSales=[]
+      if(missingSaleIds.length){
+        const {data:d,error:e}=await supabase.from('sales').select('id,currency').in('id',missingSaleIds)
+        if(e)throw e
+        oldSales=d||[]
+      }
+      const saleCurrency=new Map([...sales,...oldSales].map(x=>[x.id,x.currency||'AFN']))
+      const purchaseCurrency=new Map(returnPurchases.map(x=>[x.id,x.currency||'AFN']))
+      const groups={}
+      const group=(currency)=>groups[currency||'AFN']||(groups[currency||'AFN']={currency:currency||'AFN',sales:0,returns:0,netSales:0,cost:0,returnedCost:0,gross:0})
+      sales.forEach(x=>{group(x.currency).sales+=Number(x.total||0)})
+      salesReturns.forEach(x=>{group(saleCurrency.get(x.sale_id)).returns+=Number(x.total||0)})
+      const itemSale=new Map(saleItems.map(x=>[x.id,x.sale_id]))
+      allocations.forEach(x=>{const saleId=itemSale.get(x.sale_item_id);const sale=sales.find(s=>s.id===saleId);if(sale)group(sale.currency).cost+=Number(x.quantity||0)*Number(x.unit_cost||0)})
+      const returnCurrency=new Map(salesReturns.map(x=>[x.id,saleCurrency.get(x.sale_id)||'AFN']))
+      saleReturnItems.filter(x=>x.disposition==='restock').forEach(x=>{group(returnCurrency.get(x.return_id)).returnedCost+=Number(x.quantity||0)*Number(x.unit_cost||0)})
+      Object.values(groups).forEach(g=>{g.netSales=g.sales-g.returns;g.netCost=Math.max(0,g.cost-g.returnedCost);g.gross=g.netSales-g.netCost})
+      const afnGross=groups.AFN?.gross||0
+      const foreignCurrencies=Object.keys(groups).filter(c=>c!=='AFN'&&(groups[c].sales||groups[c].returns||groups[c].cost))
+      const expenseTotal=totalOf(expenses,'amount')
+      setData({groups:Object.values(groups).sort((a,b)=>a.currency==='AFN'?-1:b.currency==='AFN'?1:a.currency.localeCompare(b.currency)),expenses,expenseTotal,netAfn:afnGross-expenseTotal,hasForeign:foreignCurrencies.length>0,purchaseReturns,purchaseReturnTotal:totalOf(purchaseReturns),from,to})
+    } catch(e){setError(e?.message||'گزارش بارگذاری نشد.')}
+    setBusy(false)
+  },[orgId,branchId,from,to])
+
+  useEffect(()=>{load()},[load])
+
+  const printReport=()=>{
+    if(!data)return
+    const w=window.open('','_blank')
+    if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
+    const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+    const rows=data.groups.map(g=>'<tr><td>'+safe(g.currency)+'</td><td>'+fmt(g.sales,g.currency)+'</td><td>'+fmt(g.returns,g.currency)+'</td><td>'+fmt(g.netSales,g.currency)+'</td><td>'+fmt(g.netCost,g.currency)+'</td><td>'+fmt(g.gross,g.currency)+'</td></tr>').join('')
+    const expenseRows=data.expenses.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(x.category)+'</td><td>'+safe(x.expense_date)+'</td><td>'+fmt(x.amount,'AFN')+'</td></tr>').join('')
+    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش سود و زیان</title><style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:14px;margin-bottom:20px}.brand{color:#64748b}.title{font-size:22px;font-weight:bold;margin:9px 0}.period{background:#f3f6fb;padding:10px;margin:15px 0}h3{margin:20px 0 9px;color:#243b63}table{width:100%;border-collapse:collapse;margin-bottom:16px}th{background:#243b63;color:#fff;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:8px;text-align:right}.net{border:2px solid #243b63;padding:12px;width:55%;margin:18px 0 0 auto;font-size:15px;font-weight:bold}.note{color:#64748b;line-height:1.8;margin-top:12px}.foot{border-top:1px solid #d8dee9;padding-top:10px;margin-top:28px;color:#64748b}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="top"><div class="brand">DAWA HISAB PRO · حسابداری دواخانه</div><div class="title">گزارش سود و زیان</div><div>گزارش مالی شعبه</div></header><div class="period">از تاریخ: '+safe(data.from)+' &nbsp;&nbsp; الی: '+safe(data.to)+'</div><h3>خلاصه فروش و سود ناخالص</h3><table><thead><tr><th>واحد پول</th><th>فروشات</th><th>برگشتی فروش</th><th>فروش خالص</th><th>بهای تمام‌شده</th><th>سود ناخالص</th></tr></thead><tbody>'+rows+'</tbody></table><h3>مصارف دواخانه</h3><table><thead><tr><th>شماره</th><th>نوع مصرف</th><th>تاریخ</th><th>مبلغ</th></tr></thead><tbody>'+expenseRows+'</tbody></table><div class="net">سود خالص AFN: '+fmt(data.netAfn,'AFN')+'</div><p class="note">برگشتی خرید جداگانه به‌عنوان معلومات کنترولی ثبت شده و از سود دوباره کسر نشده است؛ بهای تمام‌شده از تخصیص واقعی FIFO محاسبه گردیده است. مصارف به افغانی است.</p><footer class="foot">DAWA HISAB PRO · گزارش چاپی A4</footer><script>window.onload=function(){window.print()}<\\/script></body></html>')
+    w.document.close()
+  }
+
+  const afn=data?.groups.find(g=>g.currency==='AFN')
+  return <div className="stack">
+    <style>{`
+      .pl-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
+      .pl-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}
+      .pl-filters input{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:white;color:#172033}
+      .pl-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+      .pl-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff;min-width:0}
+      .pl-card span{display:block;color:#64748b;font-size:12px;margin-bottom:8px}
+      .pl-card strong{font-size:18px;overflow-wrap:anywhere}
+      .pl-note{background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:9px;color:#475569;font-size:12px;line-height:1.9;margin-top:14px}
+      @media(max-width:760px){.pl-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.pl-card strong{font-size:15px}}
+      @media(max-width:420px){.pl-cards{grid-template-columns:1fr 1fr;gap:8px}.pl-card{padding:10px}}
+    `}</style>
+    <div className="panel">
+      <div className="panel-head"><div><h3>گزارش سود و زیان دواخانه</h3><p>محاسبه بر اساس اسناد نهایی‌شده و مصارف ثبت‌شده</p></div><div className="head-actions"><button className="outline" onClick={printReport} disabled={!data}><Printer size={15}/> چاپ A4</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
+      <div className="pl-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
+      {error&&<div className="error">{error}</div>}
+      {busy&&!data&&<div className="empty">در حال محاسبه گزارش...</div>}
+      {data&&<>
+        <div className="pl-cards">
+          <div className="pl-card"><span>فروشات خالص AFN</span><strong>{fmt(afn?.netSales||0)}</strong></div>
+          <div className="pl-card"><span>بهای تمام‌شده اجناس فروخته‌شده</span><strong>{fmt(afn?.netCost||0)}</strong></div>
+          <div className="pl-card"><span>سود ناخالص AFN</span><strong>{fmt(afn?.gross||0)}</strong></div>
+          <div className="pl-card"><span>مصارف دواخانه</span><strong>{fmt(data.expenseTotal)}</strong></div>
+        </div>
+        <div className="panel-head"><div><h3>تفصیل فروش و سود</h3><p>برگشتی فروش از فروشات کسر شده است.</p></div></div>
+        <div className="table-wrap"><table><thead><tr><th>واحد پول</th><th>فروشات</th><th>برگشتی فروش</th><th>فروش خالص</th><th>بهای تمام‌شده</th><th>سود ناخالص</th></tr></thead><tbody>
+          {data.groups.map(g=><tr key={g.currency}><td><b>{g.currency}</b></td><td>{fmt(g.sales,g.currency)}</td><td>{fmt(g.returns,g.currency)}</td><td>{fmt(g.netSales,g.currency)}</td><td>{fmt(g.netCost,g.currency)}</td><td><b>{fmt(g.gross,g.currency)}</b></td></tr>)}
+          {!data.groups.length&&<tr><td colSpan="6">در این دوره فروش ثبت‌شده وجود ندارد.</td></tr>}
+        </tbody></table></div>
+        <div className="panel-head"><div><h3>مصارف دواخانه</h3><p>مجموع مصارف ثبت‌شده در همین دوره</p></div><strong>{fmt(data.expenseTotal)}</strong></div>
+        <div className="table-wrap"><table><thead><tr><th>شماره</th><th>نوع مصرف</th><th>تاریخ</th><th>مبلغ</th></tr></thead><tbody>{data.expenses.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{x.category}</td><td>{x.expense_date}</td><td>{fmt(x.amount)}</td></tr>)}{!data.expenses.length&&<tr><td colSpan="4">در این دوره مصرف ثبت نشده است.</td></tr>}</tbody></table></div>
+        <div className="pl-cards">
+          <div className="pl-card"><span>برگشتی خرید (معلومات کنترولی)</span><strong>{fmt(data.purchaseReturnTotal)}</strong></div>
+          <div className="pl-card"><span>تعداد برگشتی‌های خرید</span><strong>{data.purchaseReturns.length}</strong></div>
+        </div>
+        <div className="pl-card"><span>سود خالص AFN</span><strong>{fmt(data.netAfn)}</strong></div>
+        <div className="pl-note">نکته حسابداری: برگشتی خرید از موجودی و حساب فروشنده کم می‌شود، اما در این گزارش دوباره از سود کسر نمی‌گردد؛ زیرا بهای تمام‌شده از هزینه واقعی اجناس فروخته‌شده (FIFO) محاسبه شده است. برگشتی فروش فقط زمانی بهای تمام‌شده را کاهش می‌دهد که جنس سالم دوباره به گدام برگشته باشد. {data.hasForeign?'معاملات با واحد پول غیر افغانی جداگانه نمایش داده شده‌اند؛ برای سود خالص آن‌ها باید نرخ تبدیل به افغانی ثبت شود.':''}</div>
+      </>}
+    </div>
+  </div>
+}
