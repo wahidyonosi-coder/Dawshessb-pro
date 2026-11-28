@@ -89,4 +89,4 @@ body{background:#f3f7f4;color:var(--dh-ink)}
 .forecast-share .head-actions{flex-wrap:wrap}
 .inline-select{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .inline-select input[type=checkbox],.table-wrap input[type=checkbox]{width:17px;height:17px;accent-color:#1b6749;cursor:pointer;vertical-align:middle}
-@media(max-width:760px){.forecast-share{align-items:stretch;padding:11px}.forecast-recipient{min-width:0}.forecast-recipient label{min-width:100%}.forecast-share .head-actions{display:grid;grid-template-columns:1fr}.forecast-share .head-actions button{width:100%;white-space:normal}}
+@media(max-width:760px){.forecast-share{align-items:stretch;padding:11px}.forecast-recipient{min-width:0}.forecast-recipient label{min-width:100%}.forecast-share .head-actions{display:grid;grid-template-columns:1fr}.forecast-share .head-actions button{display:inline-flex;width:100%;white-space:normal;justify-content:center}}
