@@ -10,7 +10,7 @@ const dateOf=v=>String(v||'').slice(0,10)
 
 export default function Cashbox({orgId,branchId}) {
  const [from,setFrom]=useState(firstDay()),[to,setTo]=useState(today())
- const [data,setData]=useState({entries:[],sales:[],purchases:[],customerPayments:[],supplierPayments:[],expenses:[]})
+ const [data,setData]=useState({entries:[],sales:[],purchases:[],customerPayments:[],supplierPayments:[],expenses:[],returnPayments:[]})
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[modal,setModal]=useState('')
  const [form,setForm]=useState({entry_type:'income',entry_date:today(),category:'درآمد متفرقه',description:'',amount:'',currency:'AFN'})
  const [opening,setOpening]=useState({entry_date:today(),amount:'',currency:'AFN'})
@@ -18,17 +18,18 @@ export default function Cashbox({orgId,branchId}) {
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
   setBusy(true);setError('')
-  const [e,s,p,cp,sp,x]=await Promise.all([
+  const [e,s,p,cp,sp,x,rp]=await Promise.all([
    supabase.from('cashbox_entries').select('id,entry_date,entry_type,category,description,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).lte('entry_date',to).order('entry_date',{ascending:false}),
    supabase.from('sales').select('id,invoice_no,sale_date,paid,currency').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').lte('sale_date',to).gt('paid',0),
    supabase.from('purchases').select('id,invoice_no,purchase_date,paid,currency').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').lte('purchase_date',to).gt('paid',0),
    supabase.from('customer_payments').select('id,payment_date,amount,currency,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
    supabase.from('supplier_payments').select('id,payment_date,amount,currency,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
-   supabase.from('expenses').select('id,expense_date,category,description,amount,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('expense_date',to)
+   supabase.from('expenses').select('id,expense_date,category,description,amount,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('expense_date',to),
+   supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to)
   ])
-  const failed=[e,s,p,cp,sp,x].find(r=>r.error)
+  const failed=[e,s,p,cp,sp,x,rp].find(r=>r.error)
   if(failed){setError(failed.error.message||'بارگذاری صندوق انجام نشد.');setBusy(false);return}
-  setData({entries:e.data||[],sales:s.data||[],purchases:p.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],expenses:x.data||[]})
+  setData({entries:e.data||[],sales:s.data||[],purchases:p.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],expenses:x.data||[],returnPayments:rp.data||[]})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
@@ -40,6 +41,7 @@ export default function Cashbox({orgId,branchId}) {
   data.customerPayments.forEach(x=>a.push({id:'customer-'+x.id,date:dateOf(x.payment_date),type:'in',label:'دریافت نقدی از مشتری',details:x.receipt_no||'رسید مشتری',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   data.supplierPayments.forEach(x=>a.push({id:'supplier-'+x.id,date:dateOf(x.payment_date),type:'out',label:'پرداخت نقدی به فروشنده',details:x.receipt_no||'پرداخت فروشنده',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   data.expenses.forEach(x=>a.push({id:'expense-'+x.id,date:dateOf(x.expense_date),type:'out',label:'مصارف دواخانه: '+x.category,details:x.description||'',amount:Number(x.amount||0),currency:'AFN'}))
+  data.returnPayments.forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   return a.sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id))
  },[data])
  const summary=useMemo(()=>{
@@ -98,7 +100,7 @@ export default function Cashbox({orgId,branchId}) {
     {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?<span className="status active-status"><ArrowDownLeft size={13}/> دریافت</span>:r.type==='out'?<span className="status"><ArrowUpRight size={13}/> پرداخت</span>:'افتتاحیه'}</td><td><b>{fmt(r.amount,r.currency)}</b></td><td>{r.manualId&&<button className="danger small" onClick={()=>removeEntry(r.manualId)} disabled={busy}><Trash2 size={14}/> حذف</button>}</td></tr>)}
     {!visible.length&&<tr><td colSpan="7">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
    </tbody></table></div>
-   <div className="cash-note">خرید و فروش نقدی اولیه از مبلغ پرداخت‌شده هر بل محاسبه می‌شود. رسید مشتری و پرداخت فروشنده فقط وقتی روش پرداخت «نقدی» باشد حساب می‌شود. فقط مصارف با روش پرداخت نقدی به‌عنوان پرداخت افغانی محاسبه می‌گردد. برگشتی‌ها شامل نیستند، چون روش استرداد پول در سند برگشتی ثبت نمی‌شود. ارزها جداگانه محاسبه می‌شوند. موجودی افتتاحیه را در نخستین روزی ثبت کنید که می‌خواهید حساب صندوق از آن تاریخ آغاز شود.</div>
+   <div className="cash-note">خرید و فروش نقدی اولیه از مبلغ پرداخت‌شده هر بل محاسبه می‌شود. رسید مشتری و پرداخت فروشنده فقط وقتی روش پرداخت «نقدی» باشد حساب می‌شود. فقط مصارف با روش پرداخت نقدی به‌عنوان پرداخت افغانی محاسبه می‌گردد. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود؛ پرداخت بانکی و حواله در صندوق نقدی حساب نمی‌شود. ارزها جداگانه محاسبه می‌شوند. موجودی افتتاحیه را در نخستین روزی ثبت کنید که می‌خواهید حساب صندوق از آن تاریخ آغاز شود.</div>
   </div>
   {modal==='opening'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setModal('')}}><section className="modal"><header className="modal-head"><h3>ثبت موجودی افتتاحیه صندوق</h3><button className="icon-btn" onClick={()=>setModal('')}>×</button></header><form onSubmit={saveOpening}><div className="cash-form"><label>تاریخ آغاز<input type="date" value={opening.entry_date} onChange={e=>setOpening({...opening,entry_date:e.target.value})} required/></label><label>ارز<select value={opening.currency} onChange={e=>setOpening({...opening,currency:e.target.value})}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></label><label className="wide">موجودی صندوق<input type="number" min="0.01" step="0.01" value={opening.amount} onChange={e=>setOpening({...opening,amount:e.target.value})} required placeholder="مبلغ موجود در صندوق"/></label></div><div className="head-actions" style={{marginTop:16}}><button className="primary" disabled={busy}>ثبت موجودی افتتاحیه</button><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button></div></form></section></div>}
   {modal==='entry'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setModal('')}}><section className="modal"><header className="modal-head"><h3>ثبت دریافت یا پرداخت صندوق</h3><button className="icon-btn" onClick={()=>setModal('')}>×</button></header><form onSubmit={saveEntry}><div className="cash-form"><label>نوعیت<select value={form.entry_type} onChange={e=>setForm({...form,entry_type:e.target.value,category:e.target.value==='income'?'درآمد متفرقه':'پرداخت متفرقه'})}><option value="income">دریافت</option><option value="expense">پرداخت</option></select></label><label>تاریخ<input type="date" value={form.entry_date} onChange={e=>setForm({...form,entry_date:e.target.value})} required/></label><label>شرح<input value={form.category} onChange={e=>setForm({...form,category:e.target.value})} required/></label><label>ارز<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></label><label className="wide">مبلغ<input type="number" min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} required/></label><label className="wide">تفصیلات<input value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="توضیحات اختیاری"/></label></div><div className="head-actions" style={{marginTop:16}}><button className="primary" disabled={busy}>ثبت حرکت صندوق</button><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button></div></form></section></div>}
