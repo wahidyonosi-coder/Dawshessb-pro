@@ -29,12 +29,26 @@ export default function DailySummaryReport({orgId,branchId}) {
       supabase.from('expenses').select('id,expense_date,category,description,amount').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
       supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
-      supabase.from('purchase_returns').select('id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
-      supabase.from('sales_returns').select('id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59')
+      supabase.from('purchase_returns').select('id,purchase_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
+      supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59')
     ])
     const failed=[p,s,e,cp,sp,pr,sr].find(x=>x.error)
     if(failed){setError(failed.error.message||'بارگذاری گزارش انجام نشد.');setBusy(false);return}
-    setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns:pr.data||[],salesReturns:sr.data||[]})
+    const purchaseIds=[...new Set((pr.data||[]).map(x=>x.purchase_id).filter(Boolean))]
+    const saleIds=[...new Set((sr.data||[]).map(x=>x.sale_id).filter(Boolean))]
+    const [purchaseCurrencyRes,saleCurrencyRes]=await Promise.all([
+      purchaseIds.length?supabase.from('purchases').select('id,currency').in('id',purchaseIds):Promise.resolve({data:[],error:null}),
+      saleIds.length?supabase.from('sales').select('id,currency').in('id',saleIds):Promise.resolve({data:[],error:null})
+    ])
+    if(purchaseCurrencyRes.error||saleCurrencyRes.error){
+      setError(purchaseCurrencyRes.error?.message||saleCurrencyRes.error?.message||'واحد پول برگشتی‌ها بارگذاری نشد.')
+      setBusy(false);return
+    }
+    const purchaseCurrencies=new Map((purchaseCurrencyRes.data||[]).map(x=>[x.id,x.currency||'AFN']))
+    const saleCurrencies=new Map((saleCurrencyRes.data||[]).map(x=>[x.id,x.currency||'AFN']))
+    const purchaseReturns=(pr.data||[]).map(x=>({...x,currency:purchaseCurrencies.get(x.purchase_id)||'AFN'}))
+    const salesReturns=(sr.data||[]).map(x=>({...x,currency:saleCurrencies.get(x.sale_id)||'AFN'}))
+    setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns,salesReturns})
     setBusy(false)
   },[orgId,branchId,from,to])
   useEffect(()=>{load()},[load])
@@ -47,13 +61,13 @@ export default function DailySummaryReport({orgId,branchId}) {
     data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount))
     data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount,x.currency||'AFN'))
     data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount,x.currency||'AFN'))
-    data.purchaseReturns.forEach(x=>add(x.return_date,'purchaseReturns',x.total))
-    data.salesReturns.forEach(x=>add(x.return_date,'salesReturns',x.total))
+    data.purchaseReturns.forEach(x=>add(x.return_date,'purchaseReturns',x.total,x.currency||'AFN'))
+    data.salesReturns.forEach(x=>add(x.return_date,'salesReturns',x.total,x.currency||'AFN'))
     return {
       days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency)),
       purchases:totalsByCurrency(data.purchases),sales:totalsByCurrency(data.sales),expenses:total(data.expenses,'amount'),
       receipts:totalsByCurrency(data.customerPayments,'amount'),payments:totalsByCurrency(data.supplierPayments,'amount'),
-      purchaseReturns:total(data.purchaseReturns),salesReturns:total(data.salesReturns),
+      purchaseReturns:totalsByCurrency(data.purchaseReturns),salesReturns:totalsByCurrency(data.salesReturns),
       cashIn:totalsByCurrency(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount'),
       cashOut:totalsByCurrency(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
     }
@@ -91,13 +105,13 @@ export default function DailySummaryReport({orgId,branchId}) {
         <div className="dsr-card"><span>مجموع مصارف</span><strong>{fmt(report.expenses)}</strong></div>
         <div className="dsr-card"><span>دریافت از مشتریان</span><strong>{fmtTotals(report.receipts)}</strong></div>
         <div className="dsr-card"><span>پرداخت به فروشندگان</span><strong>{fmtTotals(report.payments)}</strong></div>
-        <div className="dsr-card"><span>برگشت از فروش</span><strong>{fmt(report.salesReturns)}</strong></div>
-        <div className="dsr-card"><span>برگشت به فروشنده</span><strong>{fmt(report.purchaseReturns)}</strong></div>
+        <div className="dsr-card"><span>برگشت از فروش</span><strong>{fmtTotals(report.salesReturns)}</strong></div>
+        <div className="dsr-card"><span>برگشت به فروشنده</span><strong>{fmtTotals(report.purchaseReturns)}</strong></div>
         <div className="dsr-card"><span>دریافت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashIn)}</strong></div>
         <div className="dsr-card"><span>پرداخت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashOut)}</strong></div>
       </div>
       <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':mode==='monthly'?'ماه':'سال'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
-        {rows.map((r,i)=><tr key={r.date}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
+        {rows.map((r,i)=><tr key={r.date+'|'+r.currency}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.expenses)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
         {!rows.length&&<tr><td colSpan="10">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
       </tbody></table></div>
       <div className="dsr-note">ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند. روش پرداخت برای مصارف و پرداخت اولیه بل‌های خرید و فروش در دیتابیس ثبت نشده است؛ بنابراین «خالص نقد ثبت‌شده» فقط دریافت‌ها و پرداخت‌هایی را نشان می‌دهد که روش آن‌ها صریحاً «نقد» ثبت شده باشد. این رقم موجودی واقعی صندوق نیست؛ برای محاسبه موجودی نقدی واقعی باید موجودی افتتاحیه صندوق و روش پرداخت مصارف نیز ثبت شود.</div>
