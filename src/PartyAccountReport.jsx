@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { CalendarDays, Eye, Printer, RefreshCw, Search, Users } from 'lucide-react'
+import { CalendarDays, Eye, Printer, RefreshCw, Search, Users, MessageCircle } from 'lucide-react'
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const firstDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'}
@@ -71,6 +71,38 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
     return out
   },[report])
 
+  function sendCustomerWhatsApp(g){
+    const phone=String(g.party?.phone||'').replace(/\\D/g,'').replace(/^0/,'93')
+    if(!phone){alert('برای این مشتری شماره تماس ثبت نشده است. ابتدا شماره تماس مشتری را در بخش مشتریان ثبت کنید.');return}
+    const supplier=g.rows[0]?.party_type==='supplier'
+    if(supplier){alert('ارسال واتساپ از این گزینه فقط برای مشتریان فعال است.');return}
+    const sign=1
+    const balance=Number(report.balances[g.party.id+'|'+g.currency]||0)
+    const opening=balance-(g.debit-g.credit)
+    const lines=g.rows.map((x,i)=>{
+      const label=({sale:'فروش',purchase:'خریداری',customer_payment:'پرداخت مشتری',supplier_payment:'پرداخت به فروشنده',initial_customer_payment:'مانده افتتاحیه مشتری'})[x.entry_type]||x.entry_type||'معامله'
+      return (i+1)+'. '+String(x.entry_date||'').slice(0,10)+' | '+label+' | سند: '+(x.reference_no||'—')+' | بدهکار: '+fmt(x.debit,g.currency)+' | بستانکار: '+fmt(x.credit,g.currency)
+    })
+    const status=balance>0?'بدهکار دواخانه':balance<0?'بستانکار مشتری':'تسویه'
+    const message=[
+      'DAWA HISAB PRO',
+      'صورت‌حساب مشتری',
+      'نام مشتری: '+(g.party?.name||'—'),
+      'دوره: '+from+' الی '+to,
+      'مانده قبلی: '+fmt(Math.abs(opening),g.currency)+(opening>=0?' بدهکار':' بستانکار'),
+      '',
+      'جزئیات معاملات:',
+      ...lines,
+      '',
+      'جمع بدهکاری دوره: '+fmt(g.debit,g.currency),
+      'جمع پرداخت‌ها/بستانکاری دوره: '+fmt(g.credit,g.currency),
+      'باقی‌داری فعلی: '+fmt(Math.abs(balance),g.currency)+' ('+status+')',
+      '',
+      'لطفاً صورت‌حساب را بررسی فرمایید. با تشکر'
+    ].join('\\n')
+    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer')
+  }
+
   function openReport(shouldPrint=false){
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره جدید را بدهید.');return}
@@ -107,7 +139,7 @@ export default function PartyAccountReport({orgId,branchId,parties=[]}) {
         <div className="pl-card"><span>تعداد معاملات در دوره</span><strong>{report.periodCount}</strong></div>
       </div>
       <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>بدهکار دوره</th><th>بستانکار دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
-        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'بدهکار':'بستانکار'}</b></td><td><button className="outline small" onClick={()=>setPartyId(g.party.id)}><Search size={13}/> جزئیات</button></td></tr>})}
+        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.debit,g.currency)}</td><td>{fmt(g.credit,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {balance>=0?'بدهکار':'بستانکار'}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>setPartyId(g.party.id)}><Search size={13}/> جزئیات</button>{g.rows[0]?.party_type!=='supplier'&&<button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>sendCustomerWhatsApp(g)}><MessageCircle size={13}/> واتساپ</button>}</div></td></tr>})}
         {!report.groups.length&&<tr><td colSpan="7">برای این بازه معامله‌ای ثبت نشده است.</td></tr>}
       </tbody></table></div>
       <div className="pl-note">در حساب مشتری، بدهکار افزایش طلب دواخانه و بستانکار دریافت پول است. در حساب فروشنده، بستانکار افزایش بدهی دواخانه و بدهکار پرداخت به فروشنده است. ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند.</div>
