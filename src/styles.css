@@ -73,3 +73,9 @@ body{background:#f3f7f4;color:var(--dh-ink)}
  .dashboard .panel-head{padding:13px}
  .financial-grid{padding:12px;gap:9px}
 }
+
+.product-picker-search{display:flex;align-items:center;gap:9px;margin:0 20px 13px;padding:0 12px;height:42px;border:1px solid #dfeae3;border-radius:10px;background:#f9fcfa;color:#7e9488}
+.product-picker-search:focus-within{border-color:#79b993;box-shadow:0 0 0 3px #e7f5ec}
+.product-picker-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#234638;font:inherit;font-size:11px}
+.product-picker-search span{font-size:10px;white-space:nowrap;color:#82968a}
+@media(max-width:760px){.product-picker-search{margin:0 14px 12px}}
