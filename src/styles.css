@@ -121,3 +121,13 @@ body{background:#f3f7f4;color:var(--dh-ink)}
  .transfer-print-total{break-inside:avoid}
  .transfer-signatures{break-inside:avoid;margin-top:45px}
 }
+
+
+/* Branch user management */
+.team-invite-form{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(160px,1fr) minmax(140px,.8fr) auto;align-items:end;gap:12px;padding:18px 20px}
+.team-invite-form .field{min-width:0}
+.team-invite-form>button{min-height:40px;white-space:nowrap}
+.team-note{margin:0 20px 18px;padding:11px 13px;border:1px solid #e1eee5;border-radius:10px;background:#f6fbf7;color:#668072;font-size:11px;line-height:1.9}
+.team-role-select{min-width:115px;padding:8px 10px;border:1px solid #dfe9e3;border-radius:8px;background:#fff;color:#244638;font:inherit;font-size:11px}
+@media(max-width:900px){.team-invite-form{grid-template-columns:1fr 1fr}.team-invite-form>button{grid-column:1/-1}}
+@media(max-width:560px){.team-invite-form{grid-template-columns:1fr;padding:14px}.team-invite-form>button{grid-column:auto}.team-note{margin:0 14px 14px}.team-role-select{min-width:100px}}
