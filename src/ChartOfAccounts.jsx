@@ -58,7 +58,7 @@ export default function ChartOfAccounts({ orgId }) {
           <tbody>{filtered.map(a=><tr key={a.id}>
             <td><b>{a.code}</b></td><td><b>{a.name}</b><small>{a.name_en||''}</small></td>
             <td>{groups.find(g=>g.id===a.account_type)?.label||a.account_type}</td>
-            <td>{a.normal_balance==='debit'?'بدهکار':'بستانکار'}</td>
+            <td>{a.normal_balance==='debit'?'قرضدار':'طلبکار'}</td>
             <td><span className={'status '+(a.is_active?'active-status':'low-status')}>{a.is_active?'فعال':'غیرفعال'}</span></td>
           </tr>)}</tbody>
         </table>
