@@ -139,10 +139,12 @@ export default function App() {
     setMfaReady(false);setMfaError('');setMfaCode('')
     ;(async()=>{
       try{
-        const [aalResult,factorResult]=await Promise.all([
+        const checks = Promise.all([
           supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
           supabase.auth.mfa.listFactors()
         ])
+        const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error('ارتباط با سرور امنیتی بیش از ۱۵ ثانیه طول کشید. اتصال اینترنت را بررسی و دوباره تلاش کنید.')),15000))
+        const [aalResult,factorResult]=await Promise.race([checks,timeout])
         if(aalResult.error)throw aalResult.error
         if(factorResult.error)throw factorResult.error
         if(!active)return
