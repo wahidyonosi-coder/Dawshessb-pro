@@ -301,7 +301,6 @@ export default function App() {
         if(assignedBranchesError)throw assignedBranchesError
         if(!assignedBranches?.length)throw new Error('هیچ شعبهٔ فعال برای این حساب پیدا نشد.')
         orgId=assignedBranches[0].org_id
-        const allowedBranchIds=new Set(memberships.map(m=>m.branch_id))
         branchMemberships=memberships.filter(m=>assignedBranches.some(b=>b.id===m.branch_id&&b.org_id===orgId))
         if(!branchMemberships.length)throw new Error('دسترسی فعال به شعبه پیدا نشد.')
       }
