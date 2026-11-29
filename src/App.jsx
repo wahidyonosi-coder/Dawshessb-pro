@@ -566,6 +566,7 @@ export default function App() {
     <aside className={'sidebar '+(mobileNav?'show':'')}>
       <div className="brand"><div className="brand-mark">DH</div><div><strong>DawaHisab</strong><small>PRO · مدیریت دواخانه</small></div><button className="close-nav icon-btn" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="side-caption">منوی اصلی</div>
+      <nav>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
       <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
     </aside>
     {mobileNav&&<div className="scrim" onClick={()=>setMobileNav(false)} />}
