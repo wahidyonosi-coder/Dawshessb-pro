@@ -168,7 +168,7 @@ export default function App() {
     const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
     setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp);setExpenses(ex)
     setStats({
-      products:p.length,
+      products:new Set(st.filter(x=>Number(x.quantity||0)>0).map(x=>x.product_id)).size,
       stock:st.reduce((a,x)=>a+Number(x.quantity||0),0),
       purchases:pm.length,sales:sm.length,
       purchaseTotal:pm.reduce((a,x)=>a+Number(x.total||0),0),
