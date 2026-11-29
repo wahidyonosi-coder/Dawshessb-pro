@@ -137,7 +137,7 @@ export default function App() {
   }
   async function loadData(orgId=org?.id, br=branchId, wh=warehouseId) {
     if(!orgId||!br)return
-    const results=await Promise.all([
+    const settled=await Promise.allSettled([
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
       supabase.from('parties').select('id,name,party_type,phone,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
       wh ? supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',wh) : Promise.resolve({data:[],error:null}),
@@ -151,7 +151,20 @@ export default function App() {
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
-    for(const r of results)if(r.error)throw r.error
+    const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
+    const failures=[]
+    const results=settled.map((item,index)=>{
+      if(item.status==='rejected'){
+        failures.push(requestNames[index]+': '+errText(item.reason))
+        return {data:[]}
+      }
+      if(item.value.error){
+        failures.push(requestNames[index]+': '+errText(item.value.error))
+        return {data:[]}
+      }
+      return item.value
+    })
+    setError(failures.length ? 'بارگذاری بعضی معلومات با مشکل روبه‌رو شد: '+failures.join(' | ') : '')
     const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
     setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp);setExpenses(ex)
     setStats({
