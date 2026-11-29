@@ -74,7 +74,7 @@ export default function GeneralLedger({orgId,branchId}) {
   return <div className="stack">
     <section className="panel">
       <div className="panel-head">
-        <div><h3><BookOpen size={18} style={{verticalAlign:'middle',marginLeft:7}}/> دفتر کل حساب‌ها</h3><p>گردش بدهکار و بستانکار حساب‌ها بر بنیاد اسناد ثبت نهایی‌شده</p></div>
+        <div><h3><BookOpen size={18} style={{verticalAlign:'middle',marginLeft:7}}/> دفتر کل حساب‌ها</h3><p>گردش قرضدار و طلبکار حساب‌ها بر بنیاد اسناد ثبت نهایی‌شده</p></div>
         <button className="outline" onClick={loadLedger} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
       </div>
       <div className="form-grid three">
@@ -86,13 +86,13 @@ export default function GeneralLedger({orgId,branchId}) {
       <div className="page-toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی شماره سند یا شرح"/></div></div>
       {error&&<div className="alert error">{error}</div>}
       <div className="financial-grid">
-        <div><span>بدهکار افغانی</span><strong>{fmt(totals.AFN?.debit||0)}</strong><small>AFN</small></div>
-        <div><span>بستانکار افغانی</span><strong>{fmt(totals.AFN?.credit||0)}</strong><small>AFN</small></div>
-        <div><span>بدهکار دالر</span><strong>{fmt(totals.USD?.debit||0)}</strong><small>USD</small></div>
-        <div><span>بستانکار دالر</span><strong>{fmt(totals.USD?.credit||0)}</strong><small>USD</small></div>
+        <div><span>قرضدار افغانی</span><strong>{fmt(totals.AFN?.debit||0)}</strong><small>AFN</small></div>
+        <div><span>طلبکار افغانی</span><strong>{fmt(totals.AFN?.credit||0)}</strong><small>AFN</small></div>
+        <div><span>قرضدار دالر</span><strong>{fmt(totals.USD?.debit||0)}</strong><small>USD</small></div>
+        <div><span>طلبکار دالر</span><strong>{fmt(totals.USD?.credit||0)}</strong><small>USD</small></div>
       </div>
       <div className="table-wrap"><table>
-        <thead><tr><th>تاریخ</th><th>شماره سند</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
+        <thead><tr><th>تاریخ</th><th>شماره سند</th><th>شرح</th><th>قرضدار</th><th>طلبکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
         <tbody>{visible.map(r=><tr key={r.id}>
           <td>{r.journal_entries?.voucher_date||'—'}</td><td><b>{r.journal_entries?.voucher_no||'—'}</b></td>
           <td>{r.description||r.journal_entries?.description||'—'}</td>
