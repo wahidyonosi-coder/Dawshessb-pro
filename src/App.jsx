@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
-  LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart,
+  LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
@@ -13,6 +13,7 @@ import PartyAccountReport from './PartyAccountReport'
 import DailySummaryReport from './DailySummaryReport'
 import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
+import StockTransfers from './StockTransfers'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -29,6 +30,7 @@ const nav = [
   { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
   { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
   { id:'stock', label:'موجودی گدام', icon:Warehouse },
+  { id:'stock-transfers', label:'انتقال بین گدام‌ها', icon:ArrowLeftRight },
   { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
   { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
   { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
@@ -531,6 +533,7 @@ export default function App() {
           </div>
         )}
         {page === 'stock' && <StockReports orgId={org?.id} branchId={branchId} warehouses={warehouses} products={products} onRefresh={()=>loadData()}/>}
+        {page === 'stock-transfers' && <StockTransfers orgId={org?.id} branchId={branchId} warehouses={warehouses} products={products} onRefresh={()=>loadData()}/>}
       </div>
     </main>
 
