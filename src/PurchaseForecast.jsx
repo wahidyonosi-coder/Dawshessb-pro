@@ -59,10 +59,11 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   if(phone.startsWith('0093'))phone=phone.slice(2)
   else if(phone.startsWith('0'))phone='93'+phone.slice(1)
   else if(phone.startsWith('7'))phone='93'+phone
-  if(!phone){alert('شماره واتساپ فروشنده یا مشتری را وارد یا انتخاب کنید.');return}
+  if(!/^93[0-9]{9}$/.test(phone)){alert('شماره واتساپ افغانستان را درست وارد کنید؛ مانند 0701234567 یا 93701234567.');return}
   const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار سفارش: ${money(quantityFor(r))} ${r.unit}`)
   const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\n')
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer')
+  // Navigate directly so Android browsers can hand off to WhatsApp without blocking a popup.
+  window.location.href=`https://wa.me/${phone}?text=${encodeURIComponent(message)}`
  }
  function showSelected(){
   if(!selectedRows.length)return
