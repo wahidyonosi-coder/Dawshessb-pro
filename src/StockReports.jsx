@@ -47,7 +47,15 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     }
     return rows.filter(r=>(r.product.name+' '+r.warehouse.name).toLowerCase().includes(search.toLowerCase()))
   },[warehouses,products,stockMap,search])
-  const lowReport=useMemo(()=>stockReport.filter(r=>r.quantity<=r.min),[stockReport])
+  const lowReport=useMemo(()=>{
+    const byProduct=new Map()
+    for(const row of stockReport){
+      const current=byProduct.get(row.product.id)||{...row,quantity:0,warehouse:{id:'all',name:'تمام گدام‌ها'}}
+      current.quantity+=Number(row.quantity||0)
+      byProduct.set(row.product.id,current)
+    }
+    return [...byProduct.values()].filter(row=>row.quantity<=row.min)
+  },[stockReport])
   const expiryReport=useMemo(()=>{
     const now=today()
     return batchRows.map(b=>{
