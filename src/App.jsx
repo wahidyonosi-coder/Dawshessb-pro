@@ -98,18 +98,65 @@ export default function App() {
 
   useEffect(()=>{
     if(!configReady)return
-    supabase.auth.getSession().then(({data})=>setSession(data.session))
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s))
-    return ()=>subscription.unsubscribe()
+    let active=true
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!active)return
+      if(error)setError(errText(error))
+      else setSession(data.session)
+    }).catch(e=>{if(active)setError(errText(e))})
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
+      if(!nextSession || event==='SIGNED_OUT') clearWorkspaceState()
+      setSession(nextSession)
+    })
+    return ()=>{
+      active=false
+      subscription.unsubscribe()
+    }
   },[])
   useEffect(()=>{ if(session?.user) loadWorkspace() },[session?.user?.id,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
 
+  function clearWorkspaceState() {
+    setProfile(null);setOrg(null);setBranches([]);setBranchId('')
+    setWarehouses([]);setWarehouseId('')
+    setProducts([]);setParties([]);setStock([])
+    setPurchases([]);setSales([]);setSupplierBills([]);setSupplierPayments([])
+    setCustomerBills([]);setCustomerPayments([]);setExpenses([])
+    setSelectedExpense(null)
+    setStats({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
+    setPage('dashboard');setMobileNav(false);setSearch('');setModal('')
+    setPassword('')
+  }
+
   async function signIn(e) {
-    e.preventDefault(); setBusy(true); setError('')
-    const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password})
-    if(error)setError(errText(error)); else setSession(data.session)
-    setBusy(false)
+    e.preventDefault()
+    if(busy)return
+    setBusy(true);setError('')
+    try {
+      const {data,error}=await supabase.auth.signInWithPassword({email:email.trim(),password})
+      if(error)setError(errText(error))
+      else {setSession(data.session);setPassword('')}
+    } catch(e) {
+      setError(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOut() {
+    if(busy)return
+    setBusy(true);setError('')
+    try {
+      const {error}=await supabase.auth.signOut()
+      if(error)throw error
+      clearWorkspaceState()
+      setSession(null)
+      setNotice('با موفقیت از حساب خارج شدید.')
+    } catch(e) {
+      setError('خروج از حساب انجام نشد: '+errText(e))
+    } finally {
+      setBusy(false)
+    }
   }
   async function loadWorkspace() {
     setBusy(true); setError('')
@@ -367,7 +414,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">DH</div><div><strong>DawaHisab</strong><small>PRO · مدیریت دواخانه</small></div><button className="close-nav icon-btn" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="side-caption">منوی اصلی</div>
       <nav>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
-      <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/> خروج از حساب</button></div>
+      <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
     </aside>
     {mobileNav&&<div className="scrim" onClick={()=>setMobileNav(false)} />}
     <main className="main">
