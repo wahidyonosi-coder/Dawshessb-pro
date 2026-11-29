@@ -32,8 +32,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
    const cover=avg>0?current/avg:null
    const target=avg*30
    return {id:p.id,name:p.name,unit:p.main_unit||'واحد',form:p.dosage_form||'نامشخص',company:p.manufacturer||'نامشخص',sold,current,avg,cover,target,reorder:Math.max(0,Math.ceil(target-current)),min:Number(p.min_stock||0)}
-  }).filter(x=>x.sold>0||x.current<=x.min)
-   .sort((a,b)=>b.reorder-a.reorder||((a.cover??9999)-(b.cover??9999)))
+  }).sort((a,b)=>b.reorder-a.reorder||((a.cover??9999)-(b.cover??9999)))
   setRows(result);setBusy(false)
  }
  const filteredRows=rows.filter(r=>(!formFilter||r.form===formFilter)&&(!companyFilter||r.company===companyFilter))
@@ -47,7 +46,8 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
  }
 
  const selectableRows=filteredRows
- const selectedRows=selectableRows.filter(r=>selected[r.id])
+ // Keep selections across filters so the WhatsApp order includes every checked item.
+ const selectedRows=rows.filter(r=>selected[r.id])
  const quantityFor=r=>orderQty[r.id]!==undefined?Number(orderQty[r.id]):r.reorder
  const allSelected=selectableRows.length>0&&selectedRows.length===selectableRows.length
  function toggleAll(checked){setSelected(old=>{const next={...old};for(const row of selectableRows)next[row.id]=checked;return next})}
