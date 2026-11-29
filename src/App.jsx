@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
@@ -56,6 +56,8 @@ function Empty({text='هنوز معلومات ثبت نشده است.'}) {
 
 export default function App() {
   const [session,setSession]=useState(null)
+  const authUserIdRef=useRef(null)
+  const workspaceLoadRef=useRef(0)
   const [email,setEmail]=useState('')
   const [password,setPassword]=useState('')
   const [busy,setBusy]=useState(false)
@@ -99,14 +101,22 @@ export default function App() {
   useEffect(()=>{
     if(!configReady)return
     let active=true
+    const applySession=(nextSession)=>{
+      const nextUserId=nextSession?.user?.id||null
+      if(authUserIdRef.current!==nextUserId){
+        authUserIdRef.current=nextUserId
+        workspaceLoadRef.current+=1
+        clearWorkspaceState()
+      }
+      setSession(nextSession)
+    }
     supabase.auth.getSession().then(({data,error})=>{
       if(!active)return
       if(error)setError(errText(error))
-      else setSession(data.session)
+      else applySession(data.session)
     }).catch(e=>{if(active)setError(errText(e))})
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,nextSession)=>{
-      if(!nextSession || event==='SIGNED_OUT') clearWorkspaceState()
-      setSession(nextSession)
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{
+      applySession(nextSession)
     })
     return ()=>{
       active=false
@@ -125,7 +135,15 @@ export default function App() {
     setSelectedExpense(null)
     setStats({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
     setPage('dashboard');setMobileNav(false);setSearch('');setModal('')
-    setPassword('')
+    setPassword('');setError('');setNotice('')
+    setProductPickerSearch('');setQuickProduct(false);setLines([blankLine()])
+    setProductForm({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
+    setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
+    setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
+    setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
+    setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
+    setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
+    setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   }
 
   async function signIn(e) {
@@ -159,30 +177,38 @@ export default function App() {
     }
   }
   async function loadWorkspace() {
+    const requestId=++workspaceLoadRef.current
+    const userId=session?.user?.id
+    const isCurrent=()=>workspaceLoadRef.current===requestId&&authUserIdRef.current===userId
+    if(!userId)return
     setBusy(true); setError('')
     try {
-      const {data:member,error:mErr}=await supabase.from('org_members').select('org_id,role').eq('user_id',session.user.id).limit(1).maybeSingle()
+      const {data:member,error:mErr}=await supabase.from('org_members').select('org_id,role').eq('user_id',userId).limit(1).maybeSingle()
+      if(!isCurrent())return
       if(mErr)throw mErr
       if(!member)throw new Error('برای این حساب، عضویت سازمانی پیدا نشد.')
       const {data:organization,error:oErr}=await supabase.from('organizations').select('id,name,base_currency').eq('id',member.org_id).single()
+      if(!isCurrent())return
       if(oErr)throw oErr
       setOrg({...organization,role:member.role})
       const {data:bs,error:bErr}=await supabase.from('branches').select('id,name,code').eq('org_id',member.org_id).eq('is_active',true).order('name')
+      if(!isCurrent())return
       if(bErr)throw bErr
       setBranches(bs||[])
       const chosen=branchId && (bs||[]).some(b=>b.id===branchId) ? branchId : bs?.[0]?.id || ''
       if(chosen!==branchId){setBranchId(chosen);return}
-      if(!chosen){setBusy(false);return}
+      if(!chosen)return
       const {data:ws,error:wErr}=await supabase.from('warehouses').select('id,name,branch_id').eq('org_id',member.org_id).eq('branch_id',chosen).eq('is_active',true).order('name')
+      if(!isCurrent())return
       if(wErr)throw wErr
       setWarehouses(ws||[])
       const chosenWarehouse = warehouseId && (ws||[]).some(w=>w.id===warehouseId) ? warehouseId : ws?.[0]?.id || ''
       if(chosenWarehouse!==warehouseId) setWarehouseId(chosenWarehouse)
-      await loadData(member.org_id,chosen,chosenWarehouse)
-    } catch(e){setError(errText(e))}
-    setBusy(false)
+      await loadData(member.org_id,chosen,chosenWarehouse,requestId,userId)
+    } catch(e){if(isCurrent())setError(errText(e))}
+    finally {if(isCurrent())setBusy(false)}
   }
-  async function loadData(orgId=org?.id, br=branchId, wh=warehouseId) {
+  async function loadData(orgId=org?.id, br=branchId, wh=warehouseId, requestId=workspaceLoadRef.current, userId=authUserIdRef.current) {
     if(!orgId||!br)return
     const settled=await Promise.allSettled([
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
@@ -199,6 +225,7 @@ export default function App() {
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
+    if(workspaceLoadRef.current!==requestId||authUserIdRef.current!==userId)return
     const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام انتخاب‌شده','موجودی تمام گدام‌ها','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
     const failures=[]
     const results=settled.map((item,index)=>{
