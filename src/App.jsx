@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, Boxes, Building2, CalendarDays,
+  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle
@@ -25,28 +25,40 @@ const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1)
 const today = () => localDate(new Date())
 const monthStart = () => localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const errText = e => e?.message || 'عملیات انجام نشد. دوباره کوشش کنید.'
+const navGroups = [
+  { id:'operations', label:'خرید و فروش', icon:ShoppingCart, items:[
+    { id:'purchases', label:'بیل خرید', icon:ShoppingCart },
+    { id:'sales', label:'بیل فروش', icon:ShoppingBag },
+    { id:'returns', label:'برگشتی‌های خرید و فروش', icon:RotateCcw },
+    { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart },
+  ]},
+  { id:'inventory', label:'اجناس و گدام', icon:Warehouse, items:[
+    { id:'products', label:'فهرست اجناس', icon:Package },
+    { id:'stock', label:'موجودی گدام', icon:Warehouse },
+    { id:'stock-transfers', label:'انتقال بین گدام‌ها', icon:ArrowLeftRight },
+  ]},
+  { id:'parties', label:'مشتریان و پرداخت‌ها', icon:Users, items:[
+    { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
+    { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
+    { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
+    { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
+  ]},
+  { id:'finance', label:'مالی و گزارش‌ها', icon:Activity, items:[
+    { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
+    { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
+    { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
+    { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
+  ]},
+  { id:'accounting', label:'حسابداری', icon:BookOpen, items:[
+    { id:'chart-of-accounts', label:'کدینگ حساب‌ها', icon:ClipboardList },
+    { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
+    { id:'general-ledger', label:'دفتر کل حساب‌ها', icon:BookOpen },
+  ]},
+]
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
-  { id:'products', label:'فهرست اجناس', icon:Package },
-  { id:'purchases', label:'بیل خرید', icon:ShoppingCart },
-  { id:'sales', label:'بیل فروش', icon:ShoppingBag },
-  { id:'returns', label:'برگشتی‌های خرید و فروش', icon:RotateCcw },
-  { id:'parties', label:'مشتریان و فروشندگان', icon:Users },
-  { id:'supplier-payments', label:'پرداخت فروشندگان', icon:Wallet },
-  { id:'customer-receipts', label:'رسید مشتریان', icon:CircleDollarSign },
-  { id:'stock', label:'موجودی گدام', icon:Warehouse },
-  { id:'stock-transfers', label:'انتقال بین گدام‌ها', icon:ArrowLeftRight },
-  { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
-  { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
-  { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
-  { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
-  { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
-  { id:'chart-of-accounts', label:'کدینگ حساب‌ها', icon:ClipboardList },
-  { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
-  { id:'general-ledger', label:'دفتر کل حساب‌ها', icon:BookOpen },
-  { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart },
+  ...navGroups.flatMap(group=>group.items),
 ]
-
 function Field({label, children}) {
   return <label className="field"><span>{label}</span>{children}</label>
 }
@@ -80,6 +92,7 @@ export default function App() {
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
   const [page,setPage]=useState('dashboard')
+  const [openNavGroup,setOpenNavGroup]=useState('operations')
   const [mobileNav,setMobileNav]=useState(false)
   const [profile,setProfile]=useState(null)
   const [org,setOrg]=useState(null)
@@ -572,7 +585,20 @@ export default function App() {
     <aside className={'sidebar '+(mobileNav?'show':'')}>
       <div className="brand"><div className="brand-mark">DH</div><div><strong>DawaHisab</strong><small>PRO · مدیریت دواخانه</small></div><button className="close-nav icon-btn" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="side-caption">منوی اصلی</div>
-      <nav>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
+      <nav>
+        <button className={'nav-link '+(page==='dashboard'?'active':'')} onClick={()=>{setPage('dashboard');setMobileNav(false);setSearch('')}}><LayoutDashboard size={19}/><span>داشبورد</span></button>
+        {navGroups.map(group=>{
+          const expanded=openNavGroup===group.id || group.items.some(item=>item.id===page)
+          return <section key={group.id} className="nav-group" style={{marginTop:7}}>
+            <button type="button" className={'nav-group-toggle '+(expanded?'expanded':'')} onClick={()=>setOpenNavGroup(expanded?'':group.id)} aria-expanded={expanded} style={{width:'100%',display:'flex',alignItems:'center',gap:10,padding:'11px 13px',border:0,borderRadius:10,background:expanded?'rgba(255,255,255,.08)':'transparent',color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer',textAlign:'right'}}>
+              <group.icon size={18}/><span style={{flex:1}}>{group.label}</span><ChevronDown size={16} style={{transform:expanded?'rotate(180deg)':'none',transition:'transform .2s'}}/>
+            </button>
+            {expanded&&<div className="nav-group-items" style={{paddingRight:12,marginTop:4}}>
+              {group.items.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setOpenNavGroup(group.id);setMobileNav(false);setSearch('')}}><n.icon size={18}/><span>{n.label}</span></button>)}
+            </div>}
+          </section>
+        })}
+      </nav>
       <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
     </aside>
     {mobileNav&&<div className="scrim" onClick={()=>setMobileNav(false)} />}
