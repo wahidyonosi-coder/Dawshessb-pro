@@ -38,7 +38,8 @@ const nav = [
   { id:'party-accounts', label:'گردش حساب مشتریان و فروشندگان', icon:ClipboardList },
   { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
   { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
-  { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart }
+  { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart },
+  { id:'users', label:'مدیریت کاربران', icon:Users }
 ]
 
 function Field({label, children}) {
@@ -97,6 +98,10 @@ export default function App() {
   const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
   const [search,setSearch]=useState('')
+  const [teamMembers,setTeamMembers]=useState([])
+  const [teamBranches,setTeamBranches]=useState([])
+  const [teamForm,setTeamForm]=useState({email:'',branch_id:'',role:'sales'})
+  const [teamBusy,setTeamBusy]=useState(false)
   const [modal,setModal]=useState('')
   const [saving,setSaving]=useState(false)
   const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
@@ -162,11 +167,13 @@ export default function App() {
   },[session?.user?.id])
   useEffect(()=>{ if(session?.user && mfaReady && mfaMode==='verified') loadWorkspace() },[session?.user?.id,mfaReady,mfaMode,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
+  useEffect(()=>{ if(page==='users'&&session?.user&&mfaReady&&mfaMode==='verified'&&org?.id&&['owner','admin'].includes(org.role)) loadTeamMembers() },[page,org?.id,org?.role,session?.user?.id,mfaReady,mfaMode])
 
   function clearWorkspaceState() {
     setProfile(null);setOrg(null);setBranches([]);setBranchId('')
     setWarehouses([]);setWarehouseId('')
     setProducts([]);setParties([]);setStock([])
+    setTeamMembers([]);setTeamBranches([]);setTeamForm({email:'',branch_id:'',role:'sales'})
     setPurchases([]);setSales([]);setSupplierBills([]);setSupplierPayments([])
     setCustomerBills([]);setCustomerPayments([]);setExpenses([])
     setSelectedExpense(null)
@@ -377,6 +384,46 @@ export default function App() {
     })
   }
 
+  async function loadTeamMembers(){
+    if(!org?.id||!['owner','admin'].includes(org.role))return
+    setTeamBusy(true)
+    const {data,error}=await supabase.functions.invoke('manage-branch-members',{body:{action:'list',org_id:org.id}})
+    if(error){setError('فهرست کارمندان بارگذاری نشد: '+errText(error));setTeamBusy(false);return}
+    if(data?.error){setError(data.error);setTeamBusy(false);return}
+    const nextBranches=data?.branches||[]
+    setTeamBranches(nextBranches)
+    setTeamMembers(data?.members||[])
+    setTeamForm(current=>({...current,branch_id:current.branch_id&&nextBranches.some(b=>b.id===current.branch_id&&b.is_active)?current.branch_id:(nextBranches.find(b=>b.is_active)?.id||'')}))
+    setTeamBusy(false)
+  }
+  async function inviteTeamMember(e){
+    e.preventDefault()
+    if(teamBusy||!teamForm.email.trim()||!teamForm.branch_id)return
+    setTeamBusy(true);setError('')
+    const {data,error}=await supabase.functions.invoke('manage-branch-members',{body:{action:'invite',org_id:org.id,email:teamForm.email.trim(),branch_id:teamForm.branch_id,role:teamForm.role}})
+    if(error||data?.error){setError('افزودن کارمند انجام نشد: '+(data?.error||errText(error)));setTeamBusy(false);return}
+    setNotice(data.invited?'دعوت‌نامه به ایمیل کارمند فرستاده شد و دسترسی شعبه ثبت شد.':'کارمند به شعبه افزوده شد.')
+    setTeamForm(current=>({...current,email:''}))
+    await loadTeamMembers()
+  }
+  async function changeTeamRole(memberId,role){
+    setTeamBusy(true);setError('')
+    const {data,error}=await supabase.functions.invoke('manage-branch-members',{body:{action:'update_role',org_id:org.id,member_id:memberId,role}})
+    if(error||data?.error)setError('تغییر نقش انجام نشد: '+(data?.error||errText(error)))
+    else setNotice('نقش کارمند تغییر کرد.')
+    await loadTeamMembers()
+  }
+  async function removeTeamMember(member){
+    if(!window.confirm('دسترسی '+member.email+' از شعبه «'+member.branch_name+'» حذف شود؟'))return
+    setTeamBusy(true);setError('')
+    const {data,error}=await supabase.functions.invoke('manage-branch-members',{body:{action:'remove',org_id:org.id,member_id:member.id}})
+    if(error||data?.error)setError('حذف دسترسی انجام نشد: '+(data?.error||errText(error)))
+    else setNotice('دسترسی کارمند از این شعبه حذف شد.')
+    await loadTeamMembers()
+  }
+  const canManageUsers=['owner','admin'].includes(org?.role)
+  const branchRoleLabel=role=>({manager:'مدیر شعبه',sales:'فروشنده',warehouse:'گدام‌دار',staff:'کارمند'}[role]||role)
+
   const filteredProducts=useMemo(()=>products.filter(p=>(p.name+' '+(p.generic_name||'')+' '+(p.manufacturer||'')).toLowerCase().includes(search.toLowerCase())),[products,search])
   const pickerProducts=useMemo(()=>products.filter(p=>(p.name+' '+(p.generic_name||'')+' '+(p.manufacturer||'')).toLowerCase().includes(productPickerSearch.trim().toLowerCase())),[products,productPickerSearch])
   const filteredParties=useMemo(()=>parties.filter(p=>(p.name+' '+(p.phone||'')).toLowerCase().includes(search.toLowerCase())),[parties,search])
@@ -565,7 +612,7 @@ export default function App() {
     <aside className={'sidebar '+(mobileNav?'show':'')}>
       <div className="brand"><div className="brand-mark">DH</div><div><strong>DawaHisab</strong><small>PRO · مدیریت دواخانه</small></div><button className="close-nav icon-btn" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="side-caption">منوی اصلی</div>
-      <nav>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
+      <nav>{nav.filter(n=>n.id!=='users'||canManageUsers).map(n=><button key={n.id} className={'nav-link '+(page===n.id?'active':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setSearch('')}}><n.icon size={19}/><span>{n.label}</span></button>)}</nav>
       <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
     </aside>
     {mobileNav&&<div className="scrim" onClick={()=>setMobileNav(false)} />}
@@ -748,6 +795,25 @@ export default function App() {
         )}
         {page === 'stock' && <StockReports orgId={org?.id} branchId={branchId} warehouses={warehouses} products={products} onRefresh={()=>loadData()}/>}
         {page === 'stock-transfers' && <StockTransfers orgId={org?.id} branchId={branchId} warehouses={warehouses} products={products} onRefresh={()=>loadData()}/>}
+        {page==='users'&&canManageUsers&&<div className="stack">
+          <div className="panel">
+            <div className="panel-head"><div><h3>افزودن کارمند به شعبه</h3><p>اگر ایمیل قبلاً حساب داشته باشد، دسترسی همان حساب افزوده می‌شود؛ در غیر آن دعوت‌نامه ایمیل فرستاده می‌شود.</p></div><button className="outline" onClick={loadTeamMembers} disabled={teamBusy}><RefreshCw size={15}/> تازه‌سازی</button></div>
+            <form className="team-invite-form" onSubmit={inviteTeamMember}>
+              <Field label="ایمیل کارمند *"><input type="email" required value={teamForm.email} onChange={e=>setTeamForm({...teamForm,email:e.target.value})} placeholder="employee@example.com"/></Field>
+              <Field label="شعبه *"><select required value={teamForm.branch_id} onChange={e=>setTeamForm({...teamForm,branch_id:e.target.value})}><option value="">انتخاب شعبه</option>{teamBranches.filter(b=>b.is_active).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+              <Field label="نقش *"><select value={teamForm.role} onChange={e=>setTeamForm({...teamForm,role:e.target.value})}><option value="manager">مدیر شعبه</option><option value="sales">فروشنده</option><option value="warehouse">گدام‌دار</option><option value="staff">کارمند</option></select></Field>
+              <button className="primary" disabled={teamBusy||!teamForm.branch_id}><Plus size={16}/>{teamBusy?'لطفاً صبر کنید':'دعوت / افزودن کارمند'}</button>
+            </form>
+            <div className="team-note">فقط مالک یا مدیر سازمان می‌تواند کاربران را مدیریت کند. نقش کارمند فقط به همان شعبه محدود است و دسترسی مالی یا مدیریتی سازمان ایجاد نمی‌کند.</div>
+          </div>
+          <div className="panel">
+            <div className="panel-head"><div><h3>فهرست کارمندان</h3><p>{teamMembers.length} عضویت شعبه</p></div></div>
+            <div className="table-wrap"><table><thead><tr><th>ایمیل کارمند</th><th>شعبه</th><th>نقش</th><th>وضعیت شعبه</th><th>عملیات</th></tr></thead><tbody>
+              {teamMembers.map(m=><tr key={m.id}><td><b>{m.email}</b></td><td>{m.branch_name}</td><td><select className="team-role-select" value={m.role} disabled={teamBusy} onChange={e=>changeTeamRole(m.id,e.target.value)}><option value="manager">مدیر شعبه</option><option value="sales">فروشنده</option><option value="warehouse">گدام‌دار</option><option value="staff">کارمند</option></select></td><td><span className={'status '+(m.branch_active?'active-status':'low-status')}>{m.branch_active?'فعال':'غیرفعال'}</span></td><td><button className="danger small" disabled={teamBusy} onClick={()=>removeTeamMember(m)}><Trash2 size={14}/> حذف دسترسی</button></td></tr>)}
+            </tbody></table>{!teamMembers.length&&<Empty text={teamBusy?'در حال بارگذاری کارمندان...':'هنوز کارمندی به شعبه‌ها افزوده نشده است.'}/>}</div>
+          </div>
+        </div>}
+        {page==='users'&&!canManageUsers&&<div className="panel"><Empty text="شما اجازه مدیریت کاربران سازمان را ندارید."/></div>}
       </div>
     </main>
 
