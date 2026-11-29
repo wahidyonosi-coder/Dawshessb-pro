@@ -10,6 +10,8 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   const [tab,setTab]=useState('stock')
   const [stockRows,setStockRows]=useState([])
   const [batchRows,setBatchRows]=useState([])
+  const [valuationRows,setValuationRows]=useState([])
+  const [usdRate,setUsdRate]=useState('')
   const [search,setSearch]=useState('')
   const [loading,setLoading]=useState(false)
   const [error,setError]=useState('')
@@ -18,15 +20,17 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   async function load() {
     if(!orgId || !branchId) return
     setLoading(true); setError('')
-    const [stockResult,batchResult]=await Promise.all([
+    const [stockResult,batchResult,valuationResult]=await Promise.all([
       supabase.from('current_stock').select('warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',branchId),
-      supabase.from('batch_stock').select('batch_id,warehouse_id,product_id,batch_number,expiry_date,quantity:current_quantity').eq('org_id',orgId).eq('branch_id',branchId).gt('current_quantity',0).order('expiry_date',{ascending:true})
+      supabase.from('batch_stock').select('batch_id,warehouse_id,product_id,batch_number,expiry_date,quantity:current_quantity').eq('org_id',orgId).eq('branch_id',branchId).gt('current_quantity',0).order('expiry_date',{ascending:true}),
+      supabase.from('stock_valuation').select('batch_id,warehouse_id,product_id,batch_number,expiry_date,current_quantity,layer_quantity,inventory_value_afn,value_complete,unvalued_movement_count,layer_count').eq('org_id',orgId).eq('branch_id',branchId).gt('current_quantity',0)
     ])
-    if(stockResult.error || batchResult.error) {
-      setError(stockResult.error?.message || batchResult.error?.message || 'بارگذاری گزارش انجام نشد.')
+    if(stockResult.error || batchResult.error || valuationResult.error) {
+      setError(stockResult.error?.message || batchResult.error?.message || valuationResult.error?.message || 'بارگذاری گزارش انجام نشد.')
     } else {
       setStockRows(stockResult.data||[])
       setBatchRows(batchResult.data||[])
+      setValuationRows(valuationResult.data||[])
     }
     setLoading(false)
   }
@@ -67,16 +71,25 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     }).filter(r=>r.product && r.expiry_date && (r.product.name+' '+(r.batch_number||'')+' '+(r.warehouse?.name||'')).toLowerCase().includes(search.toLowerCase()))
   },[batchRows,productMap,warehouseMap,search])
 
-  const rows = tab==='stock' ? stockReport : tab==='expiry' ? expiryReport : lowReport
-  const title = tab==='stock' ? 'گزارش موجودی گدام' : tab==='expiry' ? 'گزارش تاریخ انقضای اجناس' : 'گزارش اجناس کم‌موجود و تمام‌شده'
-  const columns = tab==='stock'
-    ? ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
+  const valuationReport=useMemo(()=>valuationRows.map(r=>({...r,product:productMap.get(r.product_id),warehouse:warehouseMap.get(r.warehouse_id)})).filter(r=>r.product && r.warehouse && (r.product.name+' '+(r.batch_number||'')+' '+r.warehouse.name).toLowerCase().includes(search.toLowerCase())),[valuationRows,productMap,warehouseMap,search])
+  const rows = tab==='stock' ? stockReport : tab==='expiry' ? expiryReport : tab==='valuation' ? valuationReport : lowReport
+  const title = tab==='stock' ? 'گزارش موجودی گدام' : tab==='expiry' ? 'گزارش تاریخ انقضای اجناس' : tab==='valuation' ? 'گزارش ارزش موجودی اجناس' : 'گزارش اجناس کم‌موجود و تمام‌شده'
+  const columns = tab==='valuation'
+    ? ['شماره','اسم جنس','گدام','شماره بچ','مقدار باقی','بهای فی واحد (AFN)','ارزش موجودی (AFN)','ارزش (USD)','وضعیت']
+    : tab==='stock'
+      ? ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
+      : tab==='expiry'
+        ? ['شماره','اسم جنس','گدام','شماره بچ','تاریخ انقضا','مقدار','وضعیت']
+        : ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
+  const rate=Number(usdRate)
+  const totalValuationAfn=valuationReport.filter(r=>r.value_complete).reduce((sum,r)=>sum+Number(r.inventory_value_afn||0),0)
+  const totalValuationUsd=rate>0?totalValuationAfn/rate:null
+  const incompleteValuations=valuationReport.filter(r=>!r.value_complete).length
+  const tableRows = rows.map((r,i)=>tab==='valuation'
+    ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',fmt(r.current_quantity),r.value_complete?fmt(Number(r.inventory_value_afn||0)/Number(r.current_quantity||1)):'—',r.value_complete?fmt(r.inventory_value_afn):'نیازمند بررسی',r.value_complete&&rate>0?fmt(Number(r.inventory_value_afn||0)/rate):'—',r.value_complete?'محاسبه‌شده':'نیازمند بررسی']
     : tab==='expiry'
-      ? ['شماره','اسم جنس','گدام','شماره بچ','تاریخ انقضا','مقدار','وضعیت']
-      : ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
-  const tableRows = rows.map((r,i)=>tab==='expiry'
-    ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',r.expiry_date,fmt(r.quantity),r.days<0?'منقضی‌شده':r.days<=90?'نزدیک به انقضا':'دارای اعتبار']
-    : [i+1,r.product.name,r.warehouse.name,fmt(r.quantity),fmt(r.min),r.quantity<=0?'تمام‌شده':r.quantity<=r.min?'کم‌موجود':'موجود'])
+      ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',r.expiry_date,fmt(r.quantity),r.days<0?'منقضی‌شده':r.days<=90?'نزدیک به انقضا':'دارای اعتبار']
+      : [i+1,r.product.name,r.warehouse.name,fmt(r.quantity),fmt(r.min),r.quantity<=0?'تمام‌شده':r.quantity<=r.min?'کم‌موجود':'موجود'])
 
   function openReport(printNow=false) {
     const w=window.open('','_blank')
@@ -92,10 +105,12 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
       <button className={tab==='stock'?'primary':'outline'} onClick={()=>setTab('stock')}><Package size={15}/> موجودی تمام گدام‌ها</button>
       <button className={tab==='expiry'?'primary':'outline'} onClick={()=>setTab('expiry')}><CalendarDays size={15}/> تاریخ انقضا</button>
       <button className={tab==='low'?'primary':'outline'} onClick={()=>setTab('low')}><AlertTriangle size={15}/> کم‌موجود / تمام‌شده</button>
+      <button className={tab==='valuation'?'primary':'outline'} onClick={()=>setTab('valuation')}><Package size={15}/> ارزش موجودی</button>
     </div>
     <div className="search-box" style={{maxWidth:420,marginBottom:14}}><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی جنس، گدام یا شماره بچ..."/></div>
     {error&&<div className="alert error">{error}</div>}
     {loading&&<p>در حال بارگذاری گزارش...</p>}
+    {!loading&&tab==='valuation'&&<div className="panel" style={{marginBottom:14}}><div className="form-grid"><label>نرخ یک دالر به افغانی<input type="number" min="0.01" step="0.01" value={usdRate} onChange={e=>setUsdRate(e.target.value)} placeholder="نرخ امروز را وارد کنید"/></label></div><div className="stats-grid" style={{marginTop:12}}><div className="stat-card"><span>ارزش موجودی به افغانی</span><strong>{fmt(totalValuationAfn)} AFN</strong></div><div className="stat-card"><span>ارزش معادل به دالر</span><strong>{totalValuationUsd===null?'نرخ را وارد کنید':fmt(totalValuationUsd)+' USD'}</strong></div><div className="stat-card"><span>بچ‌های نیازمند بررسی</span><strong>{incompleteValuations}</strong></div></div><p className="muted">ارزش بر اساس بهای خرید هر لایه و نرخ ثبت‌شده در سند خرید محاسبه می‌شود؛ برگشت فروش قابل فروش دوباره نیز در محاسبه منظور شده است.</p></div>}
     {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{rows.length} ردیف</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
     {preview&&<div className="alert">نمایش گزارش آماده است.</div>}
   </div>
