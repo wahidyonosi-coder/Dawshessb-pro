@@ -12,7 +12,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
  const [date,setDate]=useState(today())
  const [note,setNote]=useState('')
  const [lines,setLines]=useState([{product_id:'',quantity:'1',price:'0'}])
- const [error,setError]=useState('')
+ const [error,setError]=useState('')\n const [pdfBusy,setPdfBusy]=useState(false)
  const [search,setSearch]=useState('')
  const recipients=useMemo(()=>parties.filter(p=>mode==='company'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)),[parties,mode])
  const selectedRecipient=recipients.find(p=>p.id===recipientId)
@@ -52,6 +52,47 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   if(!w){setError('اجازه بازشدن پنجره چاپ را بدهید.');return}
   w.document.write(documentHtml());w.document.close()
  }
+ async function sharePdfDirect(){
+  if(!validate())return
+  if(pdfBusy)return
+  setPdfBusy(true)
+  let holder
+  try{
+   const html2pdf=(await import('html2pdf.js')).default
+   const parsed=new DOMParser().parseFromString(documentHtml(),'text/html')
+   holder=document.createElement('div')
+   holder.setAttribute('dir','rtl')
+   holder.style.cssText='position:fixed;left:-12000px;top:0;width:794px;background:#fff;z-index:-1'
+   const style=document.createElement('style')
+   style.textContent=parsed.querySelector('style')?.textContent||''
+   holder.appendChild(style)
+   const sheet=parsed.querySelector('.sheet')
+   if(!sheet)throw new Error('ساختار صفحه PDF آماده نشد.')
+   holder.appendChild(sheet.cloneNode(true))
+   document.body.appendChild(holder)
+   const blob=await html2pdf().set({
+    margin:0,
+    image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false},
+    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}
+   }).from(holder).outputPdf('blob')
+   const file=new File([blob],'DawaHisab-order-'+date+'.pdf',{type:'application/pdf'})
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:'سفارش اجناس',text:'سفارش PDF از برنامه DawaHisab Pro'})
+   }else{
+    const url=URL.createObjectURL(blob)
+    const a=document.createElement('a')
+    a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove()
+    setError('مرورگر شما ارسال مستقیم فایل را پشتیبانی نمی‌کند؛ PDF دانلود شد. آن را در واتساپ ضمیمه کنید.')
+    setTimeout(()=>URL.revokeObjectURL(url),60000)
+   }
+  }catch(e){
+   if(e?.name!=='AbortError')setError('ساخت یا اشتراک PDF انجام نشد: '+(e?.message||'خطای نامشخص'))
+  }finally{
+   if(holder?.parentNode)holder.parentNode.removeChild(holder)
+   setPdfBusy(false)
+  }
+ }
  function sendWhatsApp(){
   if(!validate())return
   const p=normalizedPhone()
@@ -87,10 +128,11 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
    {error&&<div className="alert error">{error}</div>}
    <div className="head-actions" style={{marginTop:16,flexWrap:'wrap'}}>
     <button type="button" className="outline" onClick={showPreview}><Eye size={15}/> نمایش سفارش</button>
-    <button type="button" className="outline" onClick={printA4}><Printer size={15}/> چاپ / ذخیره PDF A4</button>
+    <button type="button" className="outline" onClick={printA4}><Printer size={15}/> چاپ A4</button>
+    <button type="button" className="outline" onClick={sharePdfDirect} disabled={pdfBusy}><FileText size={15}/> {pdfBusy?'در حال ساخت PDF...':'ارسال مستقیم PDF'}</button>
     <button type="button" className="primary" onClick={sendWhatsApp}><MessageCircle size={15}/> ارسال متن در واتساپ</button>
    </div>
-   <div className="cash-note" style={{marginTop:14}}><FileText size={15}/> برای فرستادن خود فایل PDF: «چاپ / ذخیره PDF A4» را بزنید، در پنجره چاپ گزینه Save as PDF را انتخاب کنید، فایل را ذخیره و سپس در واتساپ به‌صورت ضمیمه ارسال کنید. ارسال خودکار فایل PDF از داخل مرورگر بدون انتخاب و تأیید فایل توسط کاربر تضمین‌شده نیست.</div>
+   <div className="cash-note" style={{marginTop:14}}><FileText size={15}/> با «ارسال مستقیم PDF»، فایل سفارش ساخته می‌شود و پنجره اشتراک‌گذاری موبایل باز می‌گردد؛ واتساپ را انتخاب کنید تا PDF به‌صورت فایل ضمیمه شود. این مرحله نیاز به تأیید شما در گوشی دارد.</div>
   </div>
  </div>
 }
