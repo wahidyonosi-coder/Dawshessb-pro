@@ -6,6 +6,7 @@ import {
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
+import QRCode from 'qrcode'
 import Returns from './Returns'
 import ProfitLoss from './ProfitLoss'
 import StockReports from './StockReports'
@@ -20,15 +21,6 @@ const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1)
 const today = () => localDate(new Date())
 const monthStart = () => localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const errText = e => e?.message || 'عملیات انجام نشد. دوباره کوشش کنید.'
-const qrImageSrc = value => {
-  const qr = String(value || '').trim()
-  if (!qr) return ''
-  if (qr.startsWith('data:image/') || qr.startsWith('http://') || qr.startsWith('https://')) return qr
-  if (qr.startsWith('<svg') || qr.startsWith('<?xml')) {
-    return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(qr)
-  }
-  return qr
-}
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
   { id:'products', label:'فهرست اجناس', icon:Package },
@@ -217,7 +209,7 @@ export default function App() {
       const enrollmentName='DawaHisab Pro - Google Authenticator '+new Date().toISOString().replace(/[^0-9]/g,'').slice(0,14)
       const {data,error}=await supabase.auth.mfa.enroll({factorType:'totp',friendlyName:enrollmentName,issuer:'DawaHisab Pro'})
       if(error)throw error
-      setMfaFactorId(data.id);setMfaQr(data.totp.qr_code);setMfaSecret(data.totp.secret);setMfaMode('enroll-verify')
+      const qrDataUrl=await QRCode.toDataURL(data.totp.uri,{errorCorrectionLevel:'H',margin:3,width:320});setMfaFactorId(data.id);setMfaQr(qrDataUrl);setMfaSecret(data.totp.secret);setMfaMode('enroll-verify')
     }catch(e){setMfaError(errText(e))}
     finally{setMfaBusy(false)}
   }
@@ -237,7 +229,7 @@ export default function App() {
       const uniqueName='DawaHisab Pro - Google Authenticator '+crypto.randomUUID()
       const {data,error}=await supabase.auth.mfa.enroll({factorType:'totp',friendlyName:uniqueName,issuer:'DawaHisab Pro'})
       if(error)throw error
-      setMfaFactorId(data.id);setMfaQr(data.totp.qr_code);setMfaSecret(data.totp.secret);setMfaCode('');setMfaMode('enroll-verify')
+      const qrDataUrl=await QRCode.toDataURL(data.totp.uri,{errorCorrectionLevel:'H',margin:3,width:320});setMfaFactorId(data.id);setMfaQr(qrDataUrl);setMfaSecret(data.totp.secret);setMfaCode('');setMfaMode('enroll-verify')
     }catch(e){setMfaError(errText(e))}
     finally{setMfaBusy(false)}
   }
@@ -539,7 +531,7 @@ export default function App() {
 
   if(!configReady)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">DH</div><h1>DawaHisab Pro</h1><h2>تنظیم اتصال دیتابیس</h2><p>آدرس پروژه و کلید عمومی Supabase در تنظیمات محیطی سایت وارد نشده است.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted">کلید service_role را هرگز در این بخش یا کد مرورگر وارد نکنید.</p></div></div>
   if(session && !mfaReady)return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><h1>بررسی ورود دومرحله‌ای</h1><p>لطفاً چند لحظه صبر کنید.</p></div></div>
-  if(session && mfaReady && mfaMode!=='verified')return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO · امنیت حساب</span>{mfaMode==='challenge'?<><h1>تأیید ورود دومرحله‌ای</h1><p>کُد شش‌رقمی Google Authenticator را وارد کنید.</p><form onSubmit={e=>{e.preventDefault();verifyMfaLogin()}}><Field label="کُد شش‌رقمی"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\D/g,'').slice(0,6))} required /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" disabled={mfaBusy}>{mfaBusy?'در حال بررسی...':'تأیید و ورود'}</button></form></>:mfaMode==='enroll'?<><h1>فعال‌سازی ورود دومرحله‌ای</h1><p>برای محافظت از حساب مدیر، Google Authenticator را وصل کنید.</p>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={beginMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'لطفاً صبر کنید':'ساخت کُد QR'}</button></>:mfaMode==='enroll-verify'?<><h1>اسکن کُد QR</h1><p>در Google Authenticator روی + بزنید و QR را اسکن کنید. سپس کُد شش‌رقمی را وارد نمایید.</p>{mfaQr&&<div style={{width:'100%',display:'flex',justifyContent:'center',padding:'12px 0'}}><div style={{background:'#fff',padding:16,borderRadius:12,border:'1px solid #d1d5db',display:'inline-flex',alignItems:'center',justifyContent:'center',width:300,height:300,maxWidth:'100%',boxSizing:'border-box'}}><img alt="کُد QR ورود دومرحله‌ای" src={qrImageSrc(mfaQr)} style={{width:'100%',height:'100%',maxWidth:268,maxHeight:268,objectFit:'contain',imageRendering:'pixelated',display:'block'}}/></div></div>}<p className="muted">اگر اسکن ممکن نیست، این کلید را دستی در برنامه وارد کنید:</p><code>{mfaSecret}</code><Field label="کُد شش‌رقمی Google Authenticator"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\D/g,'').slice(0,6))} /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={verifyMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'در حال تأیید...':'فعال‌سازی و ادامه'}</button><button type="button" className="outline full" onClick={resetMfaEnrollment} disabled={mfaBusy}>باطل‌کردن کلید فعلی و ساخت کلید تازه</button></>:<><h1>بررسی امنیتی ناموفق</h1><p>{mfaError||'وضعیت ورود دومرحله‌ای بررسی نشد.'}</p><button className="outline full" onClick={()=>window.location.reload()}>تلاش دوباره</button><button className="outline full" onClick={signOut}>خروج از حساب</button></>}</div></div>
+  if(session && mfaReady && mfaMode!=='verified')return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO · امنیت حساب</span>{mfaMode==='challenge'?<><h1>تأیید ورود دومرحله‌ای</h1><p>کُد شش‌رقمی Google Authenticator را وارد کنید.</p><form onSubmit={e=>{e.preventDefault();verifyMfaLogin()}}><Field label="کُد شش‌رقمی"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\D/g,'').slice(0,6))} required /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" disabled={mfaBusy}>{mfaBusy?'در حال بررسی...':'تأیید و ورود'}</button></form></>:mfaMode==='enroll'?<><h1>فعال‌سازی ورود دومرحله‌ای</h1><p>برای محافظت از حساب مدیر، Google Authenticator را وصل کنید.</p>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={beginMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'لطفاً صبر کنید':'ساخت کُد QR'}</button></>:mfaMode==='enroll-verify'?<><h1>اسکن کُد QR</h1><p>در Google Authenticator روی + بزنید و QR را اسکن کنید. سپس کُد شش‌رقمی را وارد نمایید.</p>{mfaQr&&<div style={{width:'100%',display:'flex',justifyContent:'center',padding:'12px 0'}}><div style={{background:'#fff',padding:16,borderRadius:12,border:'1px solid #d1d5db',display:'inline-flex',alignItems:'center',justifyContent:'center',width:300,height:300,maxWidth:'100%',boxSizing:'border-box'}}><img alt="کُد QR ورود دومرحله‌ای" src={mfaQr} style={{width:'100%',height:'100%',maxWidth:268,maxHeight:268,objectFit:'contain',imageRendering:'pixelated',display:'block'}}/></div></div>}<p className="muted">اگر اسکن ممکن نیست، این کلید را دستی در برنامه وارد کنید:</p><code>{mfaSecret}</code><Field label="کُد شش‌رقمی Google Authenticator"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\D/g,'').slice(0,6))} /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={verifyMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'در حال تأیید...':'فعال‌سازی و ادامه'}</button><button type="button" className="outline full" onClick={resetMfaEnrollment} disabled={mfaBusy}>باطل‌کردن کلید فعلی و ساخت کلید تازه</button></>:<><h1>بررسی امنیتی ناموفق</h1><p>{mfaError||'وضعیت ورود دومرحله‌ای بررسی نشد.'}</p><button className="outline full" onClick={()=>window.location.reload()}>تلاش دوباره</button><button className="outline full" onClick={signOut}>خروج از حساب</button></>}</div></div>
   if(!session)return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO</span><h1>ورود به سیستم</h1><p>مدیریت حسابداری و موجودی دواخانه</p><form onSubmit={signIn}><Field label="ایمیل"><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@example.com" /></Field><Field label="رمز عبور"><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="رمز عبور" /></Field>{error&&<div className="error"><AlertCircle size={16}/>{error}</div>}<button className="primary full" disabled={busy}>{busy?'لطفاً صبر کنید':'ورود به حساب'}</button></form><small>حساب کاربری از طریق Supabase مدیریت می‌شود.</small></div></div>
 
   return <div className="app-shell">
