@@ -1,0 +1,108 @@
+import { useEffect, useMemo, useState } from 'react'
+import { BookOpen, RefreshCw, Search, CalendarDays } from 'lucide-react'
+import { supabase } from './supabase'
+
+const fmt = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))
+
+export default function GeneralLedger({orgId,branchId}) {
+  const [accounts,setAccounts]=useState([])
+  const [accountId,setAccountId]=useState('')
+  const [fromDate,setFromDate]=useState('')
+  const [toDate,setToDate]=useState('')
+  const [search,setSearch]=useState('')
+  const [rows,setRows]=useState([])
+  const [loading,setLoading]=useState(false)
+  const [error,setError]=useState('')
+
+  async function loadAccounts(){
+    if(!orgId)return
+    const {data,error}=await supabase.from('chart_of_accounts')
+      .select('id,code,name,account_type').eq('org_id',orgId).eq('is_active',true).order('code')
+    if(error)setError(error.message)
+    else {
+      const list=data||[]
+      setAccounts(list)
+      if(!accountId&&list.length)setAccountId(list[0].id)
+    }
+  }
+
+  async function loadLedger(){
+    if(!orgId||!accountId)return
+    setLoading(true);setError('')
+    let query=supabase.from('journal_entry_lines')
+      .select('id,line_no,description,debit,credit,journal_entries!inner(id,org_id,branch_id,voucher_no,voucher_date,description,currency,status)')
+      .eq('account_id',accountId)
+      .eq('journal_entries.org_id',orgId)
+      .eq('journal_entries.status','posted')
+      .order('line_no',{ascending:true})
+    if(branchId)query=query.eq('journal_entries.branch_id',branchId)
+    if(fromDate)query=query.gte('journal_entries.voucher_date',fromDate)
+    if(toDate)query=query.lte('journal_entries.voucher_date',toDate)
+    const {data,error}=await query
+    if(error)setError(error.message)
+    else setRows((data||[]).sort((a,b)=>{
+      const d=(a.journal_entries?.voucher_date||'').localeCompare(b.journal_entries?.voucher_date||'')
+      return d||String(a.journal_entries?.voucher_no||'').localeCompare(String(b.journal_entries?.voucher_no||''))
+    }))
+    setLoading(false)
+  }
+
+  useEffect(()=>{loadAccounts()},[orgId])
+  useEffect(()=>{if(accountId)loadLedger()},[accountId,orgId,branchId,fromDate,toDate])
+
+  const ledger=useMemo(()=>{
+    let afn=0,usd=0
+    return rows.map(row=>{
+      const currency=row.journal_entries?.currency||'AFN'
+      if(currency==='USD')usd+=Number(row.debit||0)-Number(row.credit||0)
+      else afn+=Number(row.debit||0)-Number(row.credit||0)
+      return {...row,afnBalance:afn,usdBalance:usd}
+    })
+  },[rows])
+  const totals=useMemo(()=>rows.reduce((s,r)=>{
+    const c=r.journal_entries?.currency||'AFN'
+    s[c]=s[c]||{debit:0,credit:0}
+    s[c].debit+=Number(r.debit||0);s[c].credit+=Number(r.credit||0)
+    return s
+  },{}),[rows])
+  const visible=ledger.filter(r=>{
+    const e=r.journal_entries||{}
+    return (e.voucher_no+' '+e.description+' '+(r.description||'')).toLowerCase().includes(search.trim().toLowerCase())
+  })
+  const selected=accounts.find(a=>a.id===accountId)
+
+  return <div className="stack">
+    <section className="panel">
+      <div className="panel-head">
+        <div><h3><BookOpen size={18} style={{verticalAlign:'middle',marginLeft:7}}/> دفتر کل حساب‌ها</h3><p>گردش بدهکار و بستانکار حساب‌ها بر بنیاد اسناد ثبت نهایی‌شده</p></div>
+        <button className="outline" onClick={loadLedger} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
+      </div>
+      <div className="form-grid three">
+        <label className="field"><span>انتخاب حساب</span><select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">انتخاب حساب</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select></label>
+        <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
+        <label className="field"><span>تا تاریخ</span><input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
+      </div>
+      {selected&&<div className="muted" style={{margin:'8px 0'}}>حساب انتخاب‌شده: <b>{selected.code} - {selected.name}</b></div>}
+      <div className="page-toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی شماره سند یا شرح"/></div></div>
+      {error&&<div className="alert error">{error}</div>}
+      <div className="financial-grid">
+        <div><span>بدهکار افغانی</span><strong>{fmt(totals.AFN?.debit||0)}</strong><small>AFN</small></div>
+        <div><span>بستانکار افغانی</span><strong>{fmt(totals.AFN?.credit||0)}</strong><small>AFN</small></div>
+        <div><span>بدهکار دالر</span><strong>{fmt(totals.USD?.debit||0)}</strong><small>USD</small></div>
+        <div><span>بستانکار دالر</span><strong>{fmt(totals.USD?.credit||0)}</strong><small>USD</small></div>
+      </div>
+      <div className="table-wrap"><table>
+        <thead><tr><th>تاریخ</th><th>شماره سند</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
+        <tbody>{visible.map(r=><tr key={r.id}>
+          <td>{r.journal_entries?.voucher_date||'—'}</td><td><b>{r.journal_entries?.voucher_no||'—'}</b></td>
+          <td>{r.description||r.journal_entries?.description||'—'}</td>
+          <td>{fmt(r.debit)} {r.journal_entries?.currency}</td><td>{fmt(r.credit)} {r.journal_entries?.currency}</td>
+          <td>{fmt(r.afnBalance)}</td><td>{fmt(r.usdBalance)}</td>
+        </tr>)}</tbody>
+      </table>
+      {!loading&&!visible.length&&<div className="empty"><CalendarDays size={25}/><span>برای این حساب در اسناد ثبت نهایی‌شده، گردش پیدا نشد.</span></div>}
+      {loading&&<div className="empty">در حال بارگذاری دفتر کل...</div>}</div>
+      <p className="muted" style={{fontSize:12}}>اسناد پیش‌نویس در دفتر کل نمایش داده نمی‌شوند. بیلانس افغانی و دالر جداگانه محاسبه می‌گردد.</p>
+    </section>
+  </div>
+}
