@@ -285,28 +285,50 @@ export default function App() {
     if(!userId)return
     setBusy(true); setError('')
     try {
-      const {data:member,error:mErr}=await supabase.from('org_members').select('org_id,role').eq('user_id',userId).limit(1).maybeSingle()
+      const {data:orgMember,error:mErr}=await supabase.from('org_members').select('org_id,role').eq('user_id',userId).limit(1).maybeSingle()
       if(!isCurrent())return
       if(mErr)throw mErr
-      if(!member)throw new Error('برای این حساب، عضویت سازمانی پیدا نشد.')
-      const {data:organization,error:oErr}=await supabase.from('organizations').select('id,name,base_currency').eq('id',member.org_id).single()
+
+      let orgId=orgMember?.org_id
+      let branchMemberships=[]
+      if(!orgMember){
+        const {data:memberships,error:branchMemberError}=await supabase.from('branch_members').select('branch_id,role').eq('user_id',userId)
+        if(!isCurrent())return
+        if(branchMemberError)throw branchMemberError
+        if(!memberships?.length)throw new Error('برای این حساب، عضویت سازمانی یا دسترسی به شعبه پیدا نشد.')
+        const {data:assignedBranches,error:assignedBranchesError}=await supabase.from('branches').select('id,org_id').in('id',memberships.map(m=>m.branch_id)).eq('is_active',true).order('name')
+        if(!isCurrent())return
+        if(assignedBranchesError)throw assignedBranchesError
+        if(!assignedBranches?.length)throw new Error('هیچ شعبهٔ فعال برای این حساب پیدا نشد.')
+        orgId=assignedBranches[0].org_id
+        const allowedBranchIds=new Set(memberships.map(m=>m.branch_id))
+        branchMemberships=memberships.filter(m=>assignedBranches.some(b=>b.id===m.branch_id&&b.org_id===orgId))
+        if(!branchMemberships.length)throw new Error('دسترسی فعال به شعبه پیدا نشد.')
+      }
+
+      const {data:organization,error:oErr}=await supabase.from('organizations').select('id,name,base_currency').eq('id',orgId).single()
       if(!isCurrent())return
       if(oErr)throw oErr
-      setOrg({...organization,role:member.role})
-      const {data:bs,error:bErr}=await supabase.from('branches').select('id,name,code').eq('org_id',member.org_id).eq('is_active',true).order('name')
+
+      const branchQuery=supabase.from('branches').select('id,name,code').eq('org_id',orgId).eq('is_active',true).order('name')
+      const {data:allBranches,error:bErr}=orgMember
+        ? await branchQuery
+        : await branchQuery.in('id',branchMemberships.map(m=>m.branch_id))
       if(!isCurrent())return
       if(bErr)throw bErr
-      setBranches(bs||[])
-      const chosen=branchId && (bs||[]).some(b=>b.id===branchId) ? branchId : bs?.[0]?.id || ''
+      const bs=allBranches||[]
+      setOrg({...organization,role:orgMember?.role||'عضو شعبه',isBranchScoped:!orgMember})
+      setBranches(bs)
+      const chosen=branchId && bs.some(b=>b.id===branchId) ? branchId : bs?.[0]?.id || ''
       if(chosen!==branchId){setBranchId(chosen);return}
       if(!chosen)return
-      const {data:ws,error:wErr}=await supabase.from('warehouses').select('id,name,branch_id').eq('org_id',member.org_id).eq('branch_id',chosen).eq('is_active',true).order('name')
+      const {data:ws,error:wErr}=await supabase.from('warehouses').select('id,name,branch_id').eq('org_id',orgId).eq('branch_id',chosen).eq('is_active',true).order('name')
       if(!isCurrent())return
       if(wErr)throw wErr
       setWarehouses(ws||[])
       const chosenWarehouse = warehouseId && (ws||[]).some(w=>w.id===warehouseId) ? warehouseId : ws?.[0]?.id || ''
       if(chosenWarehouse!==warehouseId) setWarehouseId(chosenWarehouse)
-      await loadData(member.org_id,chosen,chosenWarehouse,requestId,userId)
+      await loadData(orgId,chosen,chosenWarehouse,requestId,userId)
     } catch(e){if(isCurrent())setError(errText(e))}
     finally {if(isCurrent())setBusy(false)}
   }
