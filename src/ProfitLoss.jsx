@@ -47,13 +47,13 @@ export default function ProfitLoss({orgId,branchId}) {
         if(e)throw e
         saleItems=d||[]
         if(saleItems.length){
-          const {data:a,error:ae}=await supabase.from('stock_allocations').select('sale_item_id,purchase_item_id,quantity,unit_cost').eq('branch_id',branchId).in('sale_item_id',saleItems.map(x=>x.id))
+          const {data:a,error:ae}=await supabase.from('stock_allocations').select('sale_item_id,purchase_item_id,batch_id,quantity,unit_cost').eq('branch_id',branchId).in('sale_item_id',saleItems.map(x=>x.id))
           if(ae)throw ae
           allocations=a||[]
         }
       }
       if(returnIds.length){
-        const {data:d,error:e}=await supabase.from('sales_return_items').select('return_id,sale_item_id,quantity,disposition').in('return_id',returnIds)
+        const {data:d,error:e}=await supabase.from('sales_return_items').select('return_id,sale_item_id,batch_id,quantity,disposition').in('return_id',returnIds)
         if(e)throw e
         saleReturnItems=d||[]
       }
@@ -81,17 +81,30 @@ export default function ProfitLoss({orgId,branchId}) {
       salesReturns.forEach(x=>{const sale=saleById.get(x.sale_id);const currency=sale?.currency||'AFN';const rate=currency==='USD'?Number(sale?.exchange_rate||1):1;const g=group(currency);g.returns+=Number(x.total||0);g.returnsAfn+=Number(x.total||0)*rate})
       const saleItemById=new Map(saleItems.map(x=>[x.id,x]))
       const itemCostAfn=new Map()
+      const itemBatchCostAfn=new Map()
       allocations.forEach(x=>{
         const item=saleItemById.get(x.sale_item_id), purchaseItem=purchaseItemById.get(x.purchase_item_id), purchase=purchaseById.get(purchaseItem?.purchase_id)
         const purchaseRate=purchase?.currency==='USD'?Number(purchase.exchange_rate||1):1
-        const cost=Number(x.quantity||0)*Number(x.unit_cost||0)*purchaseRate
-        if(item){itemCostAfn.set(item.id,(itemCostAfn.get(item.id)||0)+cost);const sale=saleById.get(item.sale_id);const saleRate=sale?.currency==='USD'?Number(sale.exchange_rate||1):1;const g=group(sale?.currency);g.costAfn+=cost;g.cost+=cost/saleRate}
+        const allocatedQuantity=Number(x.quantity||0)
+        const cost=allocatedQuantity*Number(x.unit_cost||0)*purchaseRate
+        if(item){
+          itemCostAfn.set(item.id,(itemCostAfn.get(item.id)||0)+cost)
+          if(x.batch_id){
+            const key=item.id+'|'+x.batch_id
+            const previous=itemBatchCostAfn.get(key)||{cost:0,quantity:0}
+            itemBatchCostAfn.set(key,{cost:previous.cost+cost,quantity:previous.quantity+allocatedQuantity})
+          }
+          const sale=saleById.get(item.sale_id), saleRate=sale?.currency==='USD'?Number(sale.exchange_rate||1):1
+          const g=group(sale?.currency);g.costAfn+=cost;g.cost+=cost/saleRate
+        }
       })
       saleReturnItems.filter(x=>x.disposition==='restock').forEach(x=>{
         const item=saleItemById.get(x.sale_item_id), sale=saleById.get(item?.sale_id)
         if(!item||!sale)return
-        const itemCost=itemCostAfn.get(item.id)||0
-        const averageCostAfn=item.quantity>0?itemCost/Number(item.quantity):0
+        const batchCost=x.batch_id?itemBatchCostAfn.get(item.id+'|'+x.batch_id):null
+        const totalCost=batchCost?.cost??itemCostAfn.get(item.id)??0
+        const costQuantity=batchCost?.quantity??Number(item.quantity||0)
+        const averageCostAfn=costQuantity>0?totalCost/costQuantity:0
         const returnedAfn=Number(x.quantity||0)*averageCostAfn
         const rate=sale.currency==='USD'?Number(sale.exchange_rate||1):1
         const g=group(sale.currency);g.returnedCostAfn+=returnedAfn;g.returnedCost+=returnedAfn/rate
