@@ -42,8 +42,7 @@ export default function Cashbox({orgId,branchId}) {
   const supplierPaidByPurchase=new Map()
   data.supplierPayments.forEach(x=>{if(x.purchase_id)supplierPaidByPurchase.set(x.purchase_id,(supplierPaidByPurchase.get(x.purchase_id)||0)+Number(x.amount||0))})
   data.purchases.forEach(x=>{const initialPaid=Math.max(0,Number(x.paid||0)-(supplierPaidByPurchase.get(x.id)||0));if(initialPaid>0)a.push({id:'purchase-'+x.id,date:dateOf(x.purchase_date),type:'out',label:'پرداخت اولیه بل خرید',details:'بل خرید '+(x.invoice_no||''),amount:initialPaid,currency:x.currency||'AFN'})})
-  data.customerPayments.filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to).forEach(x=>a.push({id:'customer-'+x.id,date:dateOf(x.payment_date),type:'in',label:'دریافت نقدی از مشتری',details:x.receipt_no||'رسید مشتری',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
-  data.supplierPayments.filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to).forEach(x=>a.push({id:'supplier-'+x.id,date:dateOf(x.payment_date),type:'out',label:'پرداخت نقدی به فروشنده',details:x.receipt_no||'پرداخت فروشنده',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
+  // Customer and supplier payment rows are mirrored to cashbox_entries by database triggers.
   data.expenses.forEach(x=>a.push({id:'expense-'+x.id,date:dateOf(x.expense_date),type:'out',label:'مصارف دواخانه: '+x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   data.returnPayments.forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   return a.sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id))
