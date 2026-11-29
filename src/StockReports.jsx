@@ -72,7 +72,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   },[batchRows,productMap,warehouseMap,search])
 
   const valuationReport=useMemo(()=>valuationRows.map(r=>({...r,product:productMap.get(r.product_id),warehouse:warehouseMap.get(r.warehouse_id)})).filter(r=>r.product && r.warehouse && (r.product.name+' '+(r.batch_number||'')+' '+r.warehouse.name).toLowerCase().includes(search.toLowerCase())),[valuationRows,productMap,warehouseMap,search])
-  const rows = tab==='stock' ? stockReport : tab==='expiry' ? expiryReport : tab==='valuation' ? valuationReport : lowReport
+  const rows = tab==='stock' ? stockReport.filter(r=>r.quantity>0) : tab==='expiry' ? expiryReport : tab==='valuation' ? valuationReport : lowReport
   const title = tab==='stock' ? 'گزارش موجودی گدام' : tab==='expiry' ? 'گزارش تاریخ انقضای اجناس' : tab==='valuation' ? 'گزارش ارزش موجودی اجناس' : 'گزارش اجناس کم‌موجود و تمام‌شده'
   const columns = tab==='valuation'
     ? ['شماره','اسم جنس','گدام','شماره بچ','مقدار باقی','بهای فی واحد (AFN)','ارزش موجودی (AFN)','ارزش (USD)','وضعیت']
@@ -111,7 +111,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     {error&&<div className="alert error">{error}</div>}
     {loading&&<p>در حال بارگذاری گزارش...</p>}
     {!loading&&tab==='valuation'&&<div className="panel" style={{marginBottom:14}}><div className="form-grid"><label>نرخ یک دالر به افغانی<input type="number" min="0.01" step="0.01" value={usdRate} onChange={e=>setUsdRate(e.target.value)} placeholder="نرخ امروز را وارد کنید"/></label></div><div className="stats-grid" style={{marginTop:12}}><div className="stat-card"><span>ارزش موجودی به افغانی</span><strong>{fmt(totalValuationAfn)} AFN</strong></div><div className="stat-card"><span>ارزش معادل به دالر</span><strong>{totalValuationUsd===null?'نرخ را وارد کنید':fmt(totalValuationUsd)+' USD'}</strong></div><div className="stat-card"><span>بچ‌های نیازمند بررسی</span><strong>{incompleteValuations}</strong></div></div><p className="muted">ارزش بر اساس بهای خرید هر لایه و نرخ ثبت‌شده در سند خرید محاسبه می‌شود؛ برگشت فروش قابل فروش دوباره نیز در محاسبه منظور شده است.</p></div>}
-    {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{rows.length} ردیف</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
+    {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{tab==='stock' ? new Set(rows.map(r=>r.product.id)).size+' جنس دارای موجودی' : rows.length+' ردیف'}</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
     {preview&&<div className="alert">نمایش گزارش آماده است.</div>}
   </div>
 }
