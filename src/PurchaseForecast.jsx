@@ -49,7 +49,7 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
  // Keep selections across filters so the WhatsApp order includes every checked item.
  const selectedRows=rows.filter(r=>selected[r.id])
  const quantityFor=r=>orderQty[r.id]!==undefined?Number(orderQty[r.id]):r.reorder
- const allSelected=selectableRows.length>0&&selectedRows.length===selectableRows.length
+ const allSelected=selectableRows.length>0&&selectableRows.every(r=>!!selected[r.id])
  function toggleAll(checked){setSelected(old=>{const next={...old};for(const row of selectableRows)next[row.id]=checked;return next})}
  function sendWhatsApp(){
   if(!selectedRows.length){alert('لطفاً حداقل یک جنس را انتخاب کنید.');return}
@@ -89,6 +89,18 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
        <option value="30">۳۰ روز اخیر</option>
        <option value="60">۶۰ روز اخیر</option>
        <option value="90">۹۰ روز اخیر</option>
+      </select>
+     </label>
+     <label>نوعیت جنس
+      <select value={formFilter} onChange={e=>setFormFilter(e.target.value)}>
+       <option value="">تمام نوعیت‌ها</option>
+       {formOptions.map(x=><option key={x} value={x}>{x}</option>)}
+      </select>
+     </label>
+     <label>کمپنی
+      <select value={companyFilter} onChange={e=>setCompanyFilter(e.target.value)}>
+       <option value="">تمام کمپنی‌ها</option>
+       {companyOptions.map(x=><option key={x} value={x}>{x}</option>)}
       </select>
      </label>
      <div className="cash-note">مقدار پیشنهادی، فروش متوسط روزانه را برای ۳۰ روز آینده برآورد می‌کند و موجودی فعلی از آن کم می‌شود.</div>
