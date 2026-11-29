@@ -17,6 +17,7 @@ import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
 import ChartOfAccounts from './ChartOfAccounts'
+import JournalEntries from './JournalEntries'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -40,6 +41,7 @@ const nav = [
   { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
   { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
   { id:'chart-of-accounts', label:'کدینگ حساب‌ها', icon:ClipboardList },
+  { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
   { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart },
 ]
 
@@ -687,6 +689,7 @@ export default function App() {
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
         {page==='chart-of-accounts'&&<ChartOfAccounts orgId={org?.id} />}
+        {page==='journal-entries'&&<JournalEntries orgId={org?.id} branchId={branchId} />}
         {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
