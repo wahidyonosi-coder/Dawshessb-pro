@@ -960,7 +960,7 @@ function Transactions({kind,rows,parties,products=[],onAdd,onRefresh}) {
         <thead><tr>${['شماره','اسم جنس','کمپنی','تاریخ انقضا','مقدار','قیمت','تخفیف','مجموعه'].map(x=>`<th style="border:1px solid #777;padding:8px;text-align:right;background:#f2f2f2">${x}</th>`).join('')}</tr></thead>
         <tbody>${billItems.map((item,index)=>{const product=products.find(p=>p.id===item.product_id);const lineTotal=Number(item.quantity||0)*Number(item.unit_price||0)-Number(item.discount||0);return `<tr><td style="border:1px solid #777;padding:8px">${index+1}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(product?.name||'جنس')}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(product?.manufacturer||'—')}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(item.expiry_date||'—')}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(item.quantity)}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(item.unit_price)}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(item.discount||0)}</td><td style="border:1px solid #777;padding:8px">${escapeBillHtml(lineTotal)}</td></tr>`}).join('')}</tbody>
       </table>
-      <div style="width:250px;margin:14px 0 0 auto;font-size:12px">
+      <div style="width:250px;margin:14px auto 0 0;font-size:12px;text-align:left">
         <p>مجموع بیل: <b>${escapeBillHtml(money(totalAmount,r.currency))}</b></p>
         <p>مجموع تخفیف: <b>${escapeBillHtml(money(totalDiscount,r.currency))}</b></p>
         <p>پرداخت‌شده: <b>${escapeBillHtml(money(r.paid,r.currency))}</b></p>
