@@ -141,6 +141,7 @@ export default function App() {
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
       supabase.from('parties').select('id,name,party_type,phone,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
       wh ? supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',wh) : Promise.resolve({data:[],error:null}),
+      supabase.from('current_stock').select('warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br),
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
       supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','supplier').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
@@ -151,7 +152,7 @@ export default function App() {
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
-    const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
+    const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام انتخاب‌شده','موجودی تمام گدام‌ها','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
     const failures=[]
     const results=settled.map((item,index)=>{
       if(item.status==='rejected'){
@@ -165,11 +166,12 @@ export default function App() {
       return item.value
     })
     setError(failures.length ? 'بارگذاری بعضی معلومات با مشکل روبه‌رو شد: '+failures.join(' | ') : '')
-    const [p,pa,st,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
+    const [p,pa,st,allStock,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
     setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp);setExpenses(ex)
     setStats({
-      products:new Set(st.filter(x=>Number(x.quantity||0)>0).map(x=>x.product_id)).size,
-      stock:st.reduce((a,x)=>a+Number(x.quantity||0),0),
+      products:new Set(allStock.filter(x=>Number(x.quantity||0)>0).map(x=>x.product_id)).size,
+      stock:allStock.reduce((a,x)=>a+Number(x.quantity||0),0),
+      stockByWarehouse:warehouses.map(w=>({id:w.id,name:w.name,quantity:allStock.filter(x=>x.warehouse_id===w.id).reduce((sum,x)=>sum+Number(x.quantity||0),0),products:new Set(allStock.filter(x=>x.warehouse_id===w.id&&Number(x.quantity||0)>0).map(x=>x.product_id)).size})),
       purchases:pm.length,sales:sm.length,
       purchaseTotal:pm.reduce((a,x)=>a+Number(x.total||0),0),
       saleTotal:sm.reduce((a,x)=>a+Number(x.total||0),0),
@@ -645,6 +647,7 @@ function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,on
   return <div className="dashboard">
     <div className="welcome-row"><div><span className="eyebrow">خلاصه وضعیت</span><h1>خوش آمدید 👋</h1><p>وضعیت عمومی دواخانه را از این‌جا مدیریت کنید.</p></div><button className="outline" onClick={onRefresh}><RefreshCw size={16}/> تازه‌سازی</button></div>
     <div className="stats-grid">{cards.map(c=><div className="stat-card" key={c.label}><div className={'stat-icon '+c.tone}><c.icon size={20}/></div><span>{c.label}</span><strong>{c.value}</strong><small>{c.unit}</small></div>)}</div>
+    <div className="panel dashboard-stock-breakdown"><div className="panel-head"><div><h3>موجودی به تفکیک گدام</h3><p>موجودی تمام گدام‌های این شعبه</p></div></div><div className="financial-grid">{(stats.stockByWarehouse||[]).map(w=><div key={w.id}><span>{w.name}</span><strong>{w.quantity} واحد</strong><small>{w.products} جنس دارای موجودی</small></div>)}</div></div>
     <div className="quick-actions"><button className="quick-card" onClick={onAddSale}><span className="quick-icon sale"><ShoppingBag/></span><span><b>فروش جدید</b><small>ثبت فروش و صدور بل</small></span><Plus size={18}/></button><button className="quick-card" onClick={onAddPurchase}><span className="quick-icon purchase"><ShoppingCart/></span><span><b>ثبت خریداری</b><small>افزودن جنس به موجودی</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('products')}><span className="quick-icon items"><Package/></span><span><b>فهرست اجناس</b><small>جستجو و افزودن جنس</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('parties')}><span className="quick-icon people"><Users/></span><span><b>طرف حساب‌ها</b><small>مشتری و فروشنده</small></span><Plus size={18}/></button></div>
     <div className="dashboard-columns">
       <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list horizontal-recent">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
