@@ -55,7 +55,10 @@ export default function PurchaseForecast({orgId,branchId,warehouseId,products=[]
   if(!selectedRows.length){alert('لطفاً حداقل یک جنس را انتخاب کنید.');return}
   const contact=parties.find(p=>p.id===recipientId)
   const rawPhone=(recipientPhone||contact?.phone||'').trim()
-  const phone=rawPhone.replace(/[^0-9]/g,'').replace(/^0/,'93')
+  let phone=rawPhone.replace(/[^0-9]/g,'')
+  if(phone.startsWith('0093'))phone=phone.slice(2)
+  else if(phone.startsWith('0'))phone='93'+phone.slice(1)
+  else if(phone.startsWith('7'))phone='93'+phone
   if(!phone){alert('شماره واتساپ فروشنده یا مشتری را وارد یا انتخاب کنید.');return}
   const lines=selectedRows.map((r,i)=>`${i+1}. ${r.name} — مقدار سفارش: ${money(quantityFor(r))} ${r.unit}`)
   const message=['سلام، فهرست سفارش پیشنهادی اجناس:',...lines,'','لطفاً موجودی و قیمت را اطلاع دهید.'].join('\n')
