@@ -18,6 +18,7 @@ import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
 import ChartOfAccounts from './ChartOfAccounts'
 import JournalEntries from './JournalEntries'
+import GeneralLedger from './GeneralLedger'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -42,6 +43,7 @@ const nav = [
   { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
   { id:'chart-of-accounts', label:'کدینگ حساب‌ها', icon:ClipboardList },
   { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
+  { id:'general-ledger', label:'دفتر کل حساب‌ها', icon:BookOpen },
   { id:'purchase-forecast', label:'سفارش خرید', icon:ShoppingCart },
 ]
 
