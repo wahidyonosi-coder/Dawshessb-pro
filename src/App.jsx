@@ -198,6 +198,13 @@ export default function App() {
     if(mfaBusy)return
     setMfaBusy(true);setMfaError('')
     try{
+      const {data:factorData,error:factorError}=await supabase.auth.mfa.listFactors()
+      if(factorError)throw factorError
+      const pending=(factorData.totp||[]).filter(f=>f.friendly_name==='DawaHisab Pro - Google Authenticator'&&f.status!=='verified')
+      for(const factor of pending){
+        const {error:removeError}=await supabase.auth.mfa.unenroll({factorId:factor.id})
+        if(removeError)throw removeError
+      }
       const {data,error}=await supabase.auth.mfa.enroll({factorType:'totp',friendlyName:'DawaHisab Pro - Google Authenticator',issuer:'DawaHisab Pro'})
       if(error)throw error
       setMfaFactorId(data.id);setMfaQr(data.totp.qr_code);setMfaSecret(data.totp.secret);setMfaMode('enroll-verify')
