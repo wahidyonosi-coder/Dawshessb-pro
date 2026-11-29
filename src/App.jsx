@@ -233,7 +233,7 @@ export default function App() {
     finally{setMfaBusy(false)}
   }
   async function verifyMfaEnrollment(){
-    if(mfaBusy||!/^\\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
+    if(mfaBusy||!/^\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
     setMfaBusy(true);setMfaError('')
     try{
       const {data:challenge,error:challengeError}=await supabase.auth.mfa.challenge({factorId:mfaFactorId})
@@ -245,7 +245,7 @@ export default function App() {
     finally{setMfaBusy(false)}
   }
   async function verifyMfaLogin(){
-    if(mfaBusy||!/^\\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
+    if(mfaBusy||!/^\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
     setMfaBusy(true);setMfaError('')
     try{
       const {data:challenge,error:challengeError}=await supabase.auth.mfa.challenge({factorId:mfaFactorId})
