@@ -7,6 +7,7 @@ const today = () => {
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
 }
 const firstDay = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01' }
+const nextDate = value => { const [y,m,d]=value.split('-').map(Number); return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10) }
 const fmt = (n,c='AFN') => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const totalOf = (rows, key='total') => (rows||[]).reduce((s,x)=>s+Number(x[key]||0),0)
 
@@ -24,8 +25,8 @@ export default function ProfitLoss({orgId,branchId}) {
     try {
       const [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes] = await Promise.all([
         supabase.from('sales').select('id,total,currency,exchange_rate,sale_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to),
-        supabase.from('sales_returns').select('id,sale_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
-        supabase.from('purchase_returns').select('id,purchase_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
+        supabase.from('sales_returns').select('id,sale_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
+        supabase.from('purchase_returns').select('id,purchase_id,total,return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
         supabase.from('expenses').select('id,expense_date,category,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to)
       ])
       for(const r of [salesRes,salesReturnsRes,purchaseReturnsRes,expensesRes])if(r.error)throw r.error
