@@ -718,6 +718,7 @@ export default function App() {
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
         {page==='chart-of-accounts'&&<ChartOfAccounts orgId={org?.id} />}
         {page==='journal-entries'&&<JournalEntries orgId={org?.id} branchId={branchId} />}
+        {page==='general-ledger'&&<GeneralLedger orgId={org?.id} branchId={branchId} />}
         {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
