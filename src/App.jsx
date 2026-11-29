@@ -61,6 +61,14 @@ export default function App() {
   const [email,setEmail]=useState('')
   const [password,setPassword]=useState('')
   const [busy,setBusy]=useState(false)
+  const [mfaReady,setMfaReady]=useState(false)
+  const [mfaMode,setMfaMode]=useState('idle')
+  const [mfaFactorId,setMfaFactorId]=useState('')
+  const [mfaQr,setMfaQr]=useState('')
+  const [mfaSecret,setMfaSecret]=useState('')
+  const [mfaCode,setMfaCode]=useState('')
+  const [mfaBusy,setMfaBusy]=useState(false)
+  const [mfaError,setMfaError]=useState('')
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
   const [page,setPage]=useState('dashboard')
@@ -123,7 +131,32 @@ export default function App() {
       subscription.unsubscribe()
     }
   },[])
-  useEffect(()=>{ if(session?.user) loadWorkspace() },[session?.user?.id,branchId,warehouseId])
+  useEffect(()=>{
+    let active=true
+    if(!session?.user){setMfaMode('idle');setMfaReady(true);setMfaFactorId('');setMfaQr('');setMfaSecret('');setMfaCode('');return ()=>{active=false}}
+    setMfaReady(false);setMfaError('');setMfaCode('')
+    ;(async()=>{
+      try{
+        const [aalResult,factorResult]=await Promise.all([
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+          supabase.auth.mfa.listFactors()
+        ])
+        if(aalResult.error)throw aalResult.error
+        if(factorResult.error)throw factorResult.error
+        if(!active)return
+        if(aalResult.data.currentLevel==='aal2'){
+          setMfaMode('verified')
+        }else{
+          const verifiedTotp=(factorResult.data.totp||[]).find(f=>f.status==='verified')
+          if(verifiedTotp){setMfaFactorId(verifiedTotp.id);setMfaMode('challenge')}
+          else setMfaMode('enroll')
+        }
+      }catch(e){if(active){setMfaError(errText(e));setMfaMode('error')}}
+      finally{if(active)setMfaReady(true)}
+    })()
+    return ()=>{active=false}
+  },[session?.user?.id])
+  useEffect(()=>{ if(session?.user && mfaReady && mfaMode==='verified') loadWorkspace() },[session?.user?.id,mfaReady,mfaMode,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
 
   function clearWorkspaceState() {
@@ -161,6 +194,40 @@ export default function App() {
     }
   }
 
+  async function beginMfaEnrollment(){
+    if(mfaBusy)return
+    setMfaBusy(true);setMfaError('')
+    try{
+      const {data,error}=await supabase.auth.mfa.enroll({factorType:'totp',friendlyName:'DawaHisab Pro - Google Authenticator',issuer:'DawaHisab Pro'})
+      if(error)throw error
+      setMfaFactorId(data.id);setMfaQr(data.totp.qr_code);setMfaSecret(data.totp.secret);setMfaMode('enroll-verify')
+    }catch(e){setMfaError(errText(e))}
+    finally{setMfaBusy(false)}
+  }
+  async function verifyMfaEnrollment(){
+    if(mfaBusy||!/^\\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
+    setMfaBusy(true);setMfaError('')
+    try{
+      const {data:challenge,error:challengeError}=await supabase.auth.mfa.challenge({factorId:mfaFactorId})
+      if(challengeError)throw challengeError
+      const {error}=await supabase.auth.mfa.verify({factorId:mfaFactorId,challengeId:challenge.id,code:mfaCode.trim()})
+      if(error)throw error
+      setMfaCode('');setMfaQr('');setMfaSecret('');setMfaMode('verified');setMfaReady(true)
+    }catch(e){setMfaError(errText(e))}
+    finally{setMfaBusy(false)}
+  }
+  async function verifyMfaLogin(){
+    if(mfaBusy||!/^\\d{6}$/.test(mfaCode.trim())){setMfaError('کُد شش‌رقمی برنامه را وارد کنید.');return}
+    setMfaBusy(true);setMfaError('')
+    try{
+      const {data:challenge,error:challengeError}=await supabase.auth.mfa.challenge({factorId:mfaFactorId})
+      if(challengeError)throw challengeError
+      const {error}=await supabase.auth.mfa.verify({factorId:mfaFactorId,challengeId:challenge.id,code:mfaCode.trim()})
+      if(error)throw error
+      setMfaCode('');setMfaMode('verified');setMfaReady(true)
+    }catch(e){setMfaError(errText(e))}
+    finally{setMfaBusy(false)}
+  }
   async function signOut() {
     if(busy)return
     setBusy(true);setError('')
@@ -434,6 +501,8 @@ export default function App() {
   }
 
   if(!configReady)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">DH</div><h1>DawaHisab Pro</h1><h2>تنظیم اتصال دیتابیس</h2><p>آدرس پروژه و کلید عمومی Supabase در تنظیمات محیطی سایت وارد نشده است.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted">کلید service_role را هرگز در این بخش یا کد مرورگر وارد نکنید.</p></div></div>
+  if(session && !mfaReady)return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><h1>بررسی ورود دومرحله‌ای</h1><p>لطفاً چند لحظه صبر کنید.</p></div></div>
+  if(session && mfaReady && mfaMode!=='verified')return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO · امنیت حساب</span>{mfaMode==='challenge'?<><h1>تأیید ورود دومرحله‌ای</h1><p>کُد شش‌رقمی Google Authenticator را وارد کنید.</p><form onSubmit={e=>{e.preventDefault();verifyMfaLogin()}}><Field label="کُد شش‌رقمی"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\\D/g,'').slice(0,6))} required /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" disabled={mfaBusy}>{mfaBusy?'در حال بررسی...':'تأیید و ورود'}</button></form></>:mfaMode==='enroll'?<><h1>فعال‌سازی ورود دومرحله‌ای</h1><p>برای محافظت از حساب مدیر، Google Authenticator را وصل کنید.</p>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={beginMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'لطفاً صبر کنید':'ساخت کُد QR'}</button></>:mfaMode==='enroll-verify'?<><h1>اسکن کُد QR</h1><p>در Google Authenticator روی + بزنید و QR را اسکن کنید. سپس کُد شش‌رقمی را وارد نمایید.</p>{mfaQr&&<img alt="کُد QR ورود دومرحله‌ای" src={'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(mfaQr)} style={{width:190,maxWidth:'100%',margin:'8px auto',display:'block'}}/>}<p className="muted">اگر اسکن ممکن نیست، این کلید را دستی در برنامه وارد کنید:</p><code>{mfaSecret}</code><Field label="کُد شش‌رقمی Google Authenticator"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value.replace(/\\D/g,'').slice(0,6))} /></Field>{mfaError&&<div className="error">{mfaError}</div>}<button className="primary full" onClick={verifyMfaEnrollment} disabled={mfaBusy}>{mfaBusy?'در حال تأیید...':'فعال‌سازی و ادامه'}</button></>:<><h1>بررسی امنیتی ناموفق</h1><p>{mfaError||'وضعیت ورود دومرحله‌ای بررسی نشد.'}</p><button className="outline full" onClick={()=>window.location.reload()}>تلاش دوباره</button><button className="outline full" onClick={signOut}>خروج از حساب</button></>}</div></div>
   if(!session)return <div className="login-screen"><div className="login-card"><div className="brand-mark">DH</div><span className="eyebrow">DAWAHISAB PRO</span><h1>ورود به سیستم</h1><p>مدیریت حسابداری و موجودی دواخانه</p><form onSubmit={signIn}><Field label="ایمیل"><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="name@example.com" /></Field><Field label="رمز عبور"><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="رمز عبور" /></Field>{error&&<div className="error"><AlertCircle size={16}/>{error}</div>}<button className="primary full" disabled={busy}>{busy?'لطفاً صبر کنید':'ورود به حساب'}</button></form><small>حساب کاربری از طریق Supabase مدیریت می‌شود.</small></div></div>
 
   return <div className="app-shell">
