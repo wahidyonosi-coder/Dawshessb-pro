@@ -873,6 +873,11 @@ function moneyBreakdown(values={}) {
 }
 
 function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,onAddSale,onRefresh}) {
+  const [warehouseOpen,setWarehouseOpen]=useState(false)
+  const lowStock=stock.filter(item=>{
+    const product=products.find(x=>x.id===item.product_id)
+    return product&&Number(item.quantity)<=Number(product.min_stock)
+  })
   const cards=[
     {label:'تعداد اجناس',value:stats.products,unit:'جنس',icon:Package,tone:'mint'},
     {label:'موجودی کل',value:money(stats.stock,''),unit:'واحد',icon:Boxes,tone:'blue'},
@@ -882,17 +887,26 @@ function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,on
   return <div className="dashboard">
     <div className="welcome-row"><div><span className="eyebrow">خلاصه وضعیت</span><h1>خوش آمدید 👋</h1><p>وضعیت عمومی دواخانه را از این‌جا مدیریت کنید.</p></div><button className="outline" onClick={onRefresh}><RefreshCw size={16}/> تازه‌سازی</button></div>
     <div className="stats-grid">{cards.map(c=><div className="stat-card" key={c.label}><div className={'stat-icon '+c.tone}><c.icon size={20}/></div><span>{c.label}</span><strong>{c.value}</strong><small>{c.unit}</small></div>)}</div>
-    <div className="panel dashboard-stock-breakdown"><div className="panel-head"><div><h3>موجودی به تفکیک گدام</h3><p>موجودی تمام گدام‌های این شعبه</p></div></div><div className="financial-grid">{(stats.stockByWarehouse||[]).map(w=><div key={w.id}><span>{w.name}</span><strong>{w.quantity} واحد</strong><small>{w.products} جنس دارای موجودی</small></div>)}</div></div>
+    <div className="panel warehouse-overview">
+      <div className="panel-head">
+        <div><h3>خلاصه گدام</h3><p>{(stats.stockByWarehouse||[]).length} گدام · {lowStock.length} جنس با موجودی کم</p></div>
+        <button type="button" className="outline small" onClick={()=>setWarehouseOpen(value=>!value)} aria-expanded={warehouseOpen}><Warehouse size={15}/>{warehouseOpen?'بستن جزئیات':'نمایش جزئیات'}<ChevronDown size={15} style={{transform:warehouseOpen?'rotate(180deg)':'none',transition:'transform .2s'}}/></button>
+      </div>
+      {warehouseOpen&&<div className="warehouse-details">
+        <div className="financial-grid">{(stats.stockByWarehouse||[]).map(w=><div key={w.id}><span>{w.name}</span><strong>{w.quantity} واحد</strong><small>{w.products} جنس دارای موجودی</small></div>)}</div>
+        <div className="warehouse-low-stock"><div className="lines-head"><h4>هشدار موجودی کم</h4><button className="text-btn" onClick={()=>onPage('stock')}>مشاهده گدام</button></div>
+          {lowStock.length?lowStock.slice(0,5).map(item=><div className="low-row" key={item.product_id}><span>{products.find(p=>p.id===item.product_id)?.name}</span><b>{item.quantity}</b></div>):<div className="ok-stock"><Check size={17}/> در حال حاضر جنس کم‌موجودی شناسایی نشد.</div>}
+        </div>
+      </div>}
+    </div>
     <div className="quick-actions"><button className="quick-card" onClick={onAddSale}><span className="quick-icon sale"><ShoppingBag/></span><span><b>فروش جدید</b><small>ثبت فروش و صدور بل</small></span><Plus size={18}/></button><button className="quick-card" onClick={onAddPurchase}><span className="quick-icon purchase"><ShoppingCart/></span><span><b>ثبت خریداری</b><small>افزودن جنس به موجودی</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('products')}><span className="quick-icon items"><Package/></span><span><b>فهرست اجناس</b><small>جستجو و افزودن جنس</small></span><Plus size={18}/></button><button className="quick-card" onClick={()=>onPage('parties')}><span className="quick-icon people"><Users/></span><span><b>طرف حساب‌ها</b><small>مشتری و فروشنده</small></span><Plus size={18}/></button></div>
     <div className="dashboard-columns">
       <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list horizontal-recent">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
       <div className="panel"><div className="panel-head"><div><h3>خریداری جدید</h3><p>آخرین اسناد خرید</p></div><button className="text-btn" onClick={()=>onPage('purchases')}>مشاهده همه</button></div>{purchases.length?<div className="recent-list horizontal-recent">{purchases.slice(0,5).map(p=><div className="recent-row" key={p.id}><span className="recent-icon purchase"><ArrowDownLeft size={17}/></span><div><b>{p.invoice_no||'بل خرید'}</b><small>{p.purchase_date}</small></div><strong>{money(p.total,p.currency)}</strong></div>)}</div>:<Empty text="خریداری جدیدی ثبت نشده است."/>}</div>
     </div>
     <div className="panel financial-summary"><div className="panel-head"><div><h3>خلاصه مالی ماه جاری</h3><p>مجموع اسناد ثبت‌شده از آغاز ماه</p></div></div><div className="financial-grid"><div><span>مجموع خریداری</span><strong>{moneyBreakdown(stats.purchaseByCurrency)}</strong><small>{stats.purchases} سند</small></div><div><span>مجموع فروشات</span><strong>{moneyBreakdown(stats.saleByCurrency)}</strong><small>{stats.sales} سند</small></div></div></div>
-    <div className="panel low-stock-panel"><div className="panel-head"><div><h3>هشدار موجودی کم</h3><p>اجناسی که به حداقل موجودی رسیده‌اند</p></div><button className="text-btn" onClick={()=>onPage('stock')}>مشاهده گدام</button></div>{stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).length?stock.filter(s=>{const p=products.find(x=>x.id===s.product_id);return p&&Number(s.quantity)<=Number(p.min_stock)}).slice(0,5).map(s=><div className="low-row" key={s.product_id}><span>{products.find(p=>p.id===s.product_id)?.name}</span><b>{s.quantity}</b></div>):<div className="ok-stock"><Check size={17}/> در حال حاضر جنس کم‌موجودی شناسایی نشد.</div>}</div>
   </div>
 }
-
 function Transactions({kind,rows,parties,products=[],onAdd,onRefresh}) {
   const purchase=kind==='purchase'
   const [selected,setSelected]=useState(null)
