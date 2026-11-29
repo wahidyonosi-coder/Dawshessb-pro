@@ -16,6 +16,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   const [loading,setLoading]=useState(false)
   const [error,setError]=useState('')
   const [preview,setPreview]=useState(false)
+  const [expiryMonths,setExpiryMonths]=useState('3')
 
   async function load() {
     if(!orgId || !branchId) return
@@ -62,14 +63,17 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   },[stockReport])
   const expiryReport=useMemo(()=>{
     const now=today()
+    const horizon=new Date(now)
+    horizon.setMonth(horizon.getMonth()+Number(expiryMonths))
+    const maxDays=Math.ceil((horizon-now)/86400000)
     return batchRows.map(b=>{
       const product=productMap.get(b.product_id)
       const warehouse=warehouseMap.get(b.warehouse_id)
       const expiry=b.expiry_date ? new Date(b.expiry_date+'T00:00:00') : null
       const days=expiry ? Math.ceil((expiry-now)/86400000) : null
       return {...b,product,warehouse,days}
-    }).filter(r=>r.product && r.expiry_date && (r.product.name+' '+(r.batch_number||'')+' '+(r.warehouse?.name||'')).toLowerCase().includes(search.toLowerCase()))
-  },[batchRows,productMap,warehouseMap,search])
+    }).filter(r=>r.product && r.expiry_date && r.days<=maxDays && (r.product.name+' '+(r.batch_number||'')+' '+(r.warehouse?.name||'')).toLowerCase().includes(search.toLowerCase()))
+  },[batchRows,productMap,warehouseMap,search,expiryMonths])
 
   const valuationReport=useMemo(()=>valuationRows.map(r=>({...r,product:productMap.get(r.product_id),warehouse:warehouseMap.get(r.warehouse_id)})).filter(r=>r.product && r.warehouse && (r.product.name+' '+(r.batch_number||'')+' '+r.warehouse.name).toLowerCase().includes(search.toLowerCase())),[valuationRows,productMap,warehouseMap,search])
   const rows = tab==='stock' ? stockReport.filter(r=>r.quantity>0) : tab==='expiry' ? expiryReport : tab==='valuation' ? valuationReport : lowReport
@@ -79,7 +83,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     : tab==='stock'
       ? ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
       : tab==='expiry'
-        ? ['شماره','اسم جنس','گدام','شماره بچ','تاریخ انقضا','مقدار','وضعیت']
+        ? ['شماره','اسم جنس','گدام','شماره بچ','تاریخ انقضا','روزهای باقی‌مانده','مقدار باقی','وضعیت']
         : ['شماره','اسم جنس','گدام','موجودی','حداقل موجودی','وضعیت']
   const rate=Number(usdRate)
   const totalValuationAfn=valuationReport.filter(r=>r.value_complete).reduce((sum,r)=>sum+Number(r.inventory_value_afn||0),0)
@@ -88,7 +92,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   const tableRows = rows.map((r,i)=>tab==='valuation'
     ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',fmt(r.current_quantity),r.value_complete?fmt(Number(r.inventory_value_afn||0)/Number(r.current_quantity||1)):'—',r.value_complete?fmt(r.inventory_value_afn):'نیازمند بررسی',r.value_complete&&rate>0?fmt(Number(r.inventory_value_afn||0)/rate):'—',r.value_complete?'محاسبه‌شده':'نیازمند بررسی']
     : tab==='expiry'
-      ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',r.expiry_date,fmt(r.quantity),r.days<0?'منقضی‌شده':r.days<=90?'نزدیک به انقضا':'دارای اعتبار']
+      ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',r.expiry_date,r.days<0?'گذشته از انقضا: '+fmt(Math.abs(r.days))+' روز':fmt(r.days)+' روز',fmt(r.quantity),r.days<0?'منقضی‌شده':'در انتظار انقضا']
       : [i+1,r.product.name,r.warehouse.name,fmt(r.quantity),fmt(r.min),r.quantity<=0?'تمام‌شده':r.quantity<=r.min?'کم‌موجود':'موجود'])
 
   function openReport(printNow=false) {
@@ -111,8 +115,9 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     <div className="search-box" style={{maxWidth:420,marginBottom:14}}><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی جنس، گدام یا شماره بچ..."/></div>
     {error&&<div className="alert error">{error}</div>}
     {loading&&<p>در حال بارگذاری گزارش...</p>}
+    {!loading&&tab==='expiry'&&<div className="form-grid" style={{maxWidth:360,marginBottom:14}}><label>بازه گزارش تاریخ انقضا<select value={expiryMonths} onChange={e=>setExpiryMonths(e.target.value)}><option value="3">۳ ماه آینده</option><option value="6">۶ ماه آینده</option><option value="9">۹ ماه آینده</option><option value="12">۱۲ ماه آینده</option></select></label></div>}
     {!loading&&tab==='valuation'&&<div className="panel" style={{marginBottom:14}}><div className="form-grid"><label>نرخ یک دالر به افغانی<input type="number" min="0.01" step="0.01" value={usdRate} onChange={e=>setUsdRate(e.target.value)} placeholder="نرخ امروز را وارد کنید"/></label></div><div className="stats-grid" style={{marginTop:12}}><div className="stat-card"><span>ارزش موجودی به افغانی</span><strong>{fmt(totalValuationAfn)} AFN</strong></div><div className="stat-card"><span>ارزش معادل به دالر</span><strong>{totalValuationUsd===null?'نرخ را وارد کنید':fmt(totalValuationUsd)+' USD'}</strong></div><div className="stat-card"><span>بچ‌های نیازمند بررسی</span><strong>{incompleteValuations}</strong></div></div><p className="muted">ارزش بر اساس بهای خرید هر لایه و نرخ ثبت‌شده در سند خرید محاسبه می‌شود؛ برگشت فروش قابل فروش دوباره نیز در محاسبه منظور شده است.</p></div>}
-    {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{tab==='stock' ? new Set(rows.map(r=>r.product.id)).size+' جنس دارای موجودی' : rows.length+' ردیف'}</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody>{tab==='valuation'&&<tfoot><tr><th colSpan={6}>جمع کل ارزش موجودی</th><th>{fmt(totalValuationAfn)} AFN</th><th>{totalValuationUsd===null?'—':fmt(totalValuationUsd)+' USD'}</th><th>—</th></tr></tfoot>}</table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
+    {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{tab==='stock' ? new Set(rows.map(r=>r.product.id)).size+' جنس دارای موجودی' : rows.length+' ردیف'}{tab==='expiry'?' · بازه '+expiryMonths+' ماه آینده':''}</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody>{tab==='valuation'&&<tfoot><tr><th colSpan={6}>جمع کل ارزش موجودی</th><th>{fmt(totalValuationAfn)} AFN</th><th>{totalValuationUsd===null?'—':fmt(totalValuationUsd)+' USD'}</th><th>—</th></tr></tfoot>}</table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
     {preview&&<div className="alert">نمایش گزارش آماده است.</div>}
   </div>
 }
