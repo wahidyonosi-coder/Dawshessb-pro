@@ -73,3 +73,23 @@ export async function deleteOfflineDraft(id,orgId,userId){
     })
   }finally{db.close()}
 }
+
+export async function updateOfflineDraftReview(id,orgId,userId,review){
+  const db=await openDb()
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite')
+      const store=tx.objectStore(STORE_NAME)
+      const request=store.get(id)
+      request.onsuccess=()=>{
+        const row=request.result
+        if(!row||row.org_id!==orgId||row.user_id!==userId){tx.abort();return}
+        store.put({...row,review,reviewed_at:new Date().toISOString(),status:review.ready?'review_passed':'review_needs_attention'})
+      }
+      request.onerror=()=>reject(request.error||new Error('پیش‌نویس پیدا نشد.'))
+      tx.oncomplete=resolve
+      tx.onerror=()=>reject(tx.error||new Error('نتیجهٔ بررسی ذخیره نشد.'))
+      tx.onabort=()=>reject(tx.error||new Error('اجازهٔ تغییر این پیش‌نویس وجود ندارد.'))
+    })
+  }finally{db.close()}
+}
