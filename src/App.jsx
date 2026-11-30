@@ -17,6 +17,7 @@ import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
 import OfflineCenter from './OfflineCenter'
+import { saveOfflineDraft } from './offlineStore'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -621,6 +622,29 @@ export default function App() {
       if(!Number.isFinite(paid)||paid<0||paid>total)throw new Error('مبلغ پرداخت‌شده درست نیست.')
       if(form.payment_type==='partial'&&(paid<=0||paid>=total))throw new Error('در پرداخت قسمی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مجموع بل باشد.')
       const selectedPartyId=form[isPurchase?'supplier_id':'customer_id']
+      if(!navigator.onLine){
+        if(!session?.user?.id||!org?.id||!branchId||!warehouseId)throw new Error('برای ذخیرهٔ پیش‌نویس آفلاین، حساب، سازمان، شعبه و گدام باید قبلاً بارگذاری شده باشند.')
+        const draft={
+          kind:isPurchase?'purchase':'sale',
+          org_id:org.id,user_id:session.user.id,branch_id:branchId,warehouse_id:warehouseId,
+          party_id:selectedPartyId||null,
+          currency:form.currency,exchange_rate:Number(form.exchange_rate||1),
+          document_date:form[isPurchase?'purchase_date':'sale_date'],
+          payment_type:form.payment_type,payment_method:form.payment_method||'cash',
+          total,paid,
+          items:valid.map(line=>({
+            product_id:line.product_id,product_name:productById(line.product_id)?.name||'جنس',
+            quantity:Number(line.quantity),unit_price:Number(line.unit_price),discount:Number(line.discount||0),
+            batch_number:isPurchase?(line.batch_number.trim()||''):null,
+            expiry_date:isPurchase?(line.expiry_date||null):null
+          }))
+        }
+        await saveOfflineDraft(draft)
+        setNotice('پیش‌نویس آفلاین در همین دستگاه ذخیره شد؛ هنوز بیل، صندوق و موجودی تغییر نکرده است.')
+        setModal('');setLines([blankLine()])
+        setSaving(false)
+        return
+      }
       let previousBalanceAmount=0
       if(selectedPartyId){
         const {data:priorRows,error:priorError}=await supabase.from('party_invoice_balances').select('remaining_amount').eq('org_id',org.id).eq('party_id',selectedPartyId).eq('party_role',isPurchase?'supplier':'customer').eq('currency',form.currency).gt('remaining_amount',0)
@@ -703,7 +727,7 @@ export default function App() {
       <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
-      <div className="page-content">        {page==='offline'&&<OfflineCenter/>}
+      <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId}/ >}
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='settings'&&(
           <div className="stack">
