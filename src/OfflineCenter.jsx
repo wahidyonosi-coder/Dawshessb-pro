@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { Wifi, WifiOff, RefreshCw, Download, ShieldCheck, Cloud, Smartphone, Info, FileClock, Trash2 } from 'lucide-react'
-import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview, addOfflineSyncEvent, listOfflineSyncEvents } from './offlineStore'
+import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview, addOfflineSyncEvent, listOfflineSyncEvents, restoreOfflineDraft } from './offlineStore'
 import { supabase } from './supabase'
 
 const money=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
@@ -33,22 +33,35 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
 
   const readDrafts=useCallback(async()=>{
     if(!orgId||!userId){setDrafts([]);return}
-    try{
-      const [rows,events,cloudResult]=await Promise.all([
-        listOfflineDrafts(orgId,userId),
-        listOfflineSyncEvents(orgId,userId),
-        supabase.rpc('list_offline_sync_history',{p_org_id:orgId,p_limit:40})
-      ])
-      setDrafts(rows)
-      const cloudEvents=(cloudResult.error?[]:(cloudResult.data||[])).map(r=>({
-        id:'cloud-'+r.id,created_at:r.created_at,kind:r.document_type,action:'post',
-        result:r.status==='completed'||r.status==='posted'?'success':'failed',
-        message:(r.status==='completed'||r.status==='posted'?'ثبت‌شده در سرور · ':'وضعیت سرور: '+r.status+' · ')+(r.invoice_no?'شماره سند: '+r.invoice_no:'')
-      }))
-      const merged=[...events,...cloudEvents].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,40)
-      setHistory(merged)
+    let rows=await listOfflineDrafts(orgId,userId)
+    if(navigator.onLine){
+      for(const draft of rows){
+        const {error}=await supabase.rpc('save_offline_draft_backup',{p_payload:draft})
+        if(error)throw error
+      }
+      const {data:backups,error:backupError}=await supabase.rpc('list_offline_draft_backups',{p_org_id:orgId})
+      if(backupError)throw backupError
+      let restored=0
+      for(const backup of backups||[]){
+        if(backup.payload?.org_id===orgId&&backup.payload?.user_id===userId&&backup.payload?.sync_key===backup.sync_key){
+          if(await restoreOfflineDraft(backup.payload))restored++
+        }
+      }
+      if(restored)setMessage(restored+' پیش‌نویس از فضای ابری بازیابی شد؛ برای ثبت نهایی باید جداگانه تأیید کنید.')
+      rows=await listOfflineDrafts(orgId,userId)
     }
-    catch(e){setMessage(e.message||'خواندن پیش‌نویس‌های محلی ممکن نشد.')}
+    setDrafts(rows)
+    const [events,cloudResult]=await Promise.all([
+      listOfflineSyncEvents(orgId,userId),
+      supabase.rpc('list_offline_sync_history',{p_org_id:orgId,p_limit:40})
+    ])
+    const cloudEvents=(cloudResult.error?[]:(cloudResult.data||[])).map(r=>({
+      id:'cloud-'+r.id,created_at:r.created_at,kind:r.document_type,action:'post',
+      result:r.status==='completed'||r.status==='posted'?'success':'failed',
+      message:(r.status==='completed'||r.status==='posted'?'ثبت‌شده در سرور · ':'وضعیت سرور: '+r.status+' · ')+(r.invoice_no?'شماره سند: '+r.invoice_no:'')
+    }))
+    const merged=[...events,...cloudEvents].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,40)
+    setHistory(merged)
   },[orgId,userId])
 
   useEffect(()=>{
@@ -56,8 +69,9 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
       setOnline(true)
       if(reconnectReviewRef.current||!orgId||!userId)return
       reconnectReviewRef.current=true
-      setMessage('اینترنت وصل شد؛ پیش‌نویس‌ها به‌صورت خودکار بررسی می‌شوند، اما هیچ بیلی بدون تأیید شما ثبت نخواهد شد.')
+      setMessage('اینترنت وصل شد؛ پیش‌نویس‌ها با فضای ابری همگام و سپس بررسی می‌شوند. هیچ بیلی بدون تأیید شما ثبت نخواهد شد.')
       try{
+        await readDrafts()
         const rows=await listOfflineDrafts(orgId,userId)
         for(const row of rows){
           if(row.org_id===orgId&&row.user_id===userId)await reviewDraft(row)
@@ -188,6 +202,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     }
     try{
       await addOfflineSyncEvent({org_id:orgId,user_id:userId,draft_id:draft.id,kind:draft.kind,action:'post',result:posted.duplicate?'duplicate':'success',message:(posted.duplicate?'سند قبلاً ثبت شده بود؛ ثبت تکراری انجام نشد. ':'سند با موفقیت ثبت شد. ')+'شماره سند: '+posted.invoice_no,invoice_no:posted.invoice_no})
+      await supabase.rpc('delete_offline_draft_backup',{p_sync_key:draft.sync_key})
       await deleteOfflineDraft(draft.id,orgId,userId)
       await readDrafts()
     }catch(e){
@@ -203,9 +218,10 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
   }
 
   async function removeDraft(id){
-    if(!window.confirm('این پیش‌نویس فقط از همین دستگاه حذف شود؟'))return
+    if(!online){setMessage('برای حذف پیش‌نویس از همه دستگاه‌ها، اینترنت را وصل کنید.');return}
+    if(!window.confirm('این پیش‌نویس از فضای ابری و همه دستگاه‌های این حساب حذف شود؟'))return
     setDraftBusy(true);setMessage('')
-    try{await deleteOfflineDraft(id,orgId,userId);await readDrafts();setMessage('پیش‌نویس از دستگاه حذف شد.')}
+    try{const draft=drafts.find(x=>x.id===id);if(draft?.sync_key){const {error}=await supabase.rpc('delete_offline_draft_backup',{p_sync_key:draft.sync_key});if(error)throw error}await deleteOfflineDraft(id,orgId,userId);await readDrafts();setMessage('پیش‌نویس از فضای ابری و دستگاه حذف شد.')}
     catch(e){setMessage(e.message||'حذف پیش‌نویس انجام نشد.')}
     finally{setDraftBusy(false)}
   }
@@ -217,11 +233,11 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
         <div className="stat-card"><div className="stat-icon">{online?<Wifi size={21}/>:<WifiOff size={21}/>}</div><div><small>شبکه</small><strong>{online?'آنلاین':'آفلاین'}</strong></div></div>
         <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>ثبت نهایی با بررسی سرور و شناسه یکتا</strong></div></div>
       </div>
-      <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'پیش‌نویس‌های محلی هنوز سند مالی نیستند؛ با وصل‌شدن اینترنت بررسی آن‌ها خودکار آغاز می‌شود، اما ثبت هر بیل نیازمند تأیید شما است.':'می‌توانید خرید و فروش را به شکل پیش‌نویس روی همین دستگاه نگه دارید؛ صندوق و موجودی تا ثبت نهایی تغییر نمی‌کنند.'}</div>
+      <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'پیش‌نویس‌ها در دستگاه ذخیره و پس از اتصال در فضای ابری پشتیبان می‌شوند؛ ثبت هر بیل همچنان نیازمند تأیید جداگانهٔ شما است.':'می‌توانید خرید و فروش را آفلاین پیش‌نویس کنید؛ پس از اتصال، نسخهٔ پشتیبان ابری ساخته می‌شود. صندوق و موجودی تا ثبت نهایی تغییر نمی‌کنند.'}</div>
     </div>
 
     <div className="panel">
-      <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>فقط برای همین حساب و همین دستگاه قابل مشاهده است</p></div><div className="form-actions"><button className="outline small" onClick={reviewAllDrafts} disabled={!online||reviewingAll||reviewingId!==''||syncingId!==''||draftBusy}><RefreshCw size={14}/>{reviewingAll?'در حال بررسی همه...':'بررسی همه'}</button><FileClock size={22}/></div></div>
+      <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>پیش‌نویس‌ها با حساب شما میان دستگاه‌ها بازیابی می‌شوند</p></div><div className="form-actions"><button className="outline small" onClick={reviewAllDrafts} disabled={!online||reviewingAll||reviewingId!==''||syncingId!==''||draftBusy}><RefreshCw size={14}/>{reviewingAll?'در حال بررسی همه...':'بررسی همه'}</button><FileClock size={22}/></div></div>
       {drafts.length? <div className="table-wrap"><table><thead><tr><th>نوع سند</th><th>تاریخ ذخیره</th><th>مجموع</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
         {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className={'status '+(d.review?.ready?'active-status':'low-status')}>{d.review?.ready?'بررسی مقدماتی موفق':d.review?'نیازمند اصلاح':'منتظر بررسی'}</span>{d.review?.issues?.length>0&&<small style={{display:'block',maxWidth:220,whiteSpace:'normal'}}>{d.review.issues.join('؛ ')}</small>}</td><td><div className="form-actions" style={{gap:6,flexWrap:'wrap'}}><button className="outline small" disabled={!online||reviewingId===d.id||syncingId===d.id||draftBusy} onClick={()=>reviewDraft(d)}><RefreshCw size={13}/>{reviewingId===d.id?'بررسی...':'بررسی سرور'}</button>{d.review?.ready&&<button className="primary small" disabled={!online||syncingId===d.id||reviewingId===d.id||draftBusy} onClick={()=>syncDraft(d)}><Cloud size={13}/>{syncingId===d.id?'در حال ثبت...':'ثبت نهایی امن'}</button>}<button className="danger small" disabled={draftBusy||reviewingId===d.id||syncingId===d.id} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></div></td></tr>)}
       </tbody></table></div>:<div className="empty"><FileClock size={26}/><span>پیش‌نویس آفلاین موجود نیست.</span></div>}
@@ -229,16 +245,16 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     </div>
 
     <div className="panel">
-      <div className="panel-head"><div><h3>تاریخچه همگام‌سازی</h3><p>۴۰ رویداد اخیر همین حساب و همین دستگاه</p></div><FileClock size={22}/></div>
+      <div className="panel-head"><div><h3>تاریخچه همگام‌سازی</h3><p>۴۰ رویداد اخیر؛ ثبت‌های سرور در دستگاه‌های دیگر نیز دیده می‌شوند</p></div><FileClock size={22}/></div>
       {history.length?<div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>نتیجه</th><th>جزئیات</th></tr></thead><tbody>{history.map(ev=><tr key={ev.id}><td>{dateLabel(ev.created_at)}</td><td>{ev.kind==='purchase'?'خرید':ev.kind==='sale'?'فروش':'—'} · {ev.action==='review'?'بررسی': 'ثبت نهایی'}</td><td><span className={'status '+(ev.result==='success'||ev.result==='duplicate'?'active-status':'low-status')}>{ev.result==='success'?'موفق':ev.result==='duplicate'?'قبلاً ثبت شده':ev.result==='needs_attention'?'نیازمند اصلاح':'ناموفق'}</span></td><td style={{whiteSpace:'normal',minWidth:180}}>{ev.message||'—'}</td></tr>)}</tbody></table></div>:<div className="empty"><FileClock size={24}/><span>هنوز رویدادی در تاریخچه ثبت نشده است.</span></div>}
-      <div className="alert info" style={{marginTop:10}}>تاریخچه روی همین دستگاه ذخیره می‌شود و با حذف داده‌های مرورگر ممکن است از بین برود. تلاش مجدد از طریق «بررسی سرور» و سپس «ثبت نهایی امن» انجام می‌شود.</div>
+      <div className="alert info" style={{marginTop:10}}>رویدادهای محلی روی همین دستگاه می‌مانند؛ اما ثبت‌های نهایی از سرور میان دستگاه‌ها مشترک‌اند.</div>
     </div>
 
     <div className="panel">
       <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
       <div className="feature-list">
         <div className="feature-row"><ShieldCheck size={19}/><div><b>بازشدن پوستهٔ برنامه</b><small>فایل‌های اصلی برنامه پس از اولین بازدید در مرورگر ذخیره می‌شوند.</small></div><span className="status active-status">فعال</span></div>
-        <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس تا زمان ثبت نهایی روی همین دستگاه می‌ماند؛ پس از ثبت امن، سند در سرور ذخیره می‌شود.</small></div><span className="status active-status">فعال</span></div>
+        <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس پس از وصل‌شدن اینترنت در فضای ابری همین حساب پشتیبان می‌شود و در دستگاه دیگر قابل بازیابی است.</small></div><span className="status active-status">فعال</span></div>
         <div className="feature-row"><RefreshCw size={19}/><div><b>ثبت نهایی و همگام‌سازی</b><small>ثبت یک‌مرحله‌ای خرید و فروش با کنترل اتمی صندوق و موجودی و جلوگیری از ثبت تکراری.</small></div><span className="status active-status">فعال</span></div>
       </div>
     </div>
