@@ -6,7 +6,7 @@ import { supabase } from './supabase'
 const money=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const dateLabel=value=>{try{return new Date(value).toLocaleString('fa-AF')}catch{return value}}
 
-export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
+export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynced}) {
   const [online,setOnline]=useState(typeof navigator==='undefined'?true:navigator.onLine)
   const [installEvent,setInstallEvent]=useState(null)
   const [installed,setInstalled]=useState(false)
@@ -139,7 +139,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
       await deleteOfflineDraft(draft.id,orgId,userId)
       await readDrafts()
       setMessage((data.duplicate?'این بیل قبلاً ثبت شده بود و تکراری ثبت نشد. ':'بیل با موفقیت ثبت شد. ')+'شماره سند: '+data.invoice_no)
-      window.dispatchEvent(new CustomEvent('dawahisab:offline-synced'))
+      if(onSynced)await onSynced()
     }catch(e){
       setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'در صورت قطع ارتباط، دوباره با همین پیش‌نویس تلاش کنید.'))
     }finally{setSyncingId('')}
