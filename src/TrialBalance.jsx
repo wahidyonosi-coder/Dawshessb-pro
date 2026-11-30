@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Scale, RefreshCw, CalendarDays } from 'lucide-react'
+import { Scale, RefreshCw, CalendarDays, Printer } from 'lucide-react'
 import { supabase } from './supabase'
 
 const fmt = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))
+const esc = v => String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
 
 export default function TrialBalance({orgId,branchId}) {
   const [fromDate,setFromDate]=useState('')
@@ -67,11 +68,21 @@ export default function TrialBalance({orgId,branchId}) {
     return s
   },{}),[accounts])
 
+
+  function printReport(){
+    const w=window.open('','_blank')
+    if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
+    const body=accounts.map((a,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+a.currency+'</td><td>'+fmt(a.debit)+'</td><td>'+fmt(a.credit)+'</td><td>'+fmt(a.balanceDebit)+'</td><td>'+fmt(a.balanceCredit)+'</td></tr>').join('')
+    const sums=Object.entries(totals).map(([cur,t])=>'<p><b>'+cur+'</b> — مجموع قرضدار: '+fmt(t.debit)+' | مجموع طلبکار: '+fmt(t.credit)+' | بیلانس قرضدار: '+fmt(t.balanceDebit)+' | بیلانس طلبکار: '+fmt(t.balanceCredit)+'</p>').join('')
+    w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>تراز آزمایشی</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}h2{margin-bottom:6px}p{margin:5px 0 15px;color:#475569}table{width:100%;border-collapse:collapse}th{background:#e8edf5}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right}@media print{thead{display:table-header-group}}</style></head><body><h2>تراز آزمایشی</h2><p>از تاریخ: '+esc(fromDate||'ابتدای اسناد')+' &nbsp; تا تاریخ: '+esc(toDate||'آخرین اسناد')+' &nbsp; واحد پول: '+esc(currency==='ALL'?'همه واحدها':currency)+'</p><table><thead><tr><th>شماره</th><th>کُد حساب</th><th>نام حساب</th><th>واحد پول</th><th>مجموع قرضدار</th><th>مجموع طلبکار</th><th>بیلانس قرضدار</th><th>بیلانس طلبکار</th></tr></thead><tbody>'+body+'</tbody></table>'+sums+'<script>window.onload=function(){window.print()}<\\/script></body></html>')
+    w.document.close()
+  }
+
   return <div className="stack">
     <section className="panel">
       <div className="panel-head">
         <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>فهرست همه حساب‌ها با گردش و بیلانس اسناد ثبت نهایی‌شده</p></div>
-        <button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="outline" onClick={printReport} disabled={loading||!accounts.length}><Printer size={15}/> چاپ</button><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button></div>
       </div>
       <div className="form-grid three">
         <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
