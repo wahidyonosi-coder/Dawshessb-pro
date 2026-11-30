@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale,
+  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Pencil, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle
@@ -96,6 +96,7 @@ export default function App() {
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
   const [page,setPage]=useState('dashboard')
+  const [selectedPartyReportId,setSelectedPartyReportId]=useState('')
   const [openNavGroup,setOpenNavGroup]=useState('operations')
   const [mobileNav,setMobileNav]=useState(false)
   const [profile,setProfile]=useState(null)
@@ -793,7 +794,7 @@ export default function App() {
                         <td>{p.pharmacy_name || '—'}</td>
                         <td>{p.phone || '—'}</td>
                         <td>{money(p.opening_balance)}</td>
-                        <td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="outline small" style={{color:'#b91c1c',borderColor:'#fecaca'}} onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
+                        <td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="outline small" onClick={()=>{setSelectedPartyReportId(p.id);setPage('party-accounts')}}><Eye size={14}/> نمایش حساب</button><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="outline small" style={{color:'#b91c1c',borderColor:'#fecaca'}} onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -807,7 +808,7 @@ export default function App() {
         {page==='sales'&&<Transactions kind="sale" rows={sales} parties={parties} products={products} onAdd={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='returns'&&<Returns orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} parties={parties} onRefresh={()=>loadData()} />}
         {page==='profit-loss'&&<ProfitLoss orgId={org?.id} branchId={branchId} />}
-        {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} branches={branches} parties={parties} />}
+        {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} branches={branches} parties={parties} initialPartyId={selectedPartyReportId} />}
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
         {page==='chart-of-accounts'&&<ChartOfAccounts orgId={org?.id} />}
