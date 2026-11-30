@@ -13,6 +13,7 @@ export default function TrialBalance({orgId,branchId}) {
   const [accountSearch,setAccountSearch]=useState('')
   const [rows,setRows]=useState([])
   const [baseAccounts,setBaseAccounts]=useState([])
+  const [operationSummary,setOperationSummary]=useState({})
   const [loading,setLoading]=useState(false)
   const [error,setError]=useState('')
 
@@ -32,9 +33,30 @@ export default function TrialBalance({orgId,branchId}) {
     if(fromDate)query=query.gte('journal_entries.voucher_date',fromDate)
     if(toDate)query=query.lte('journal_entries.voucher_date',toDate)
     if(currency!=='ALL')query=query.eq('journal_entries.currency',currency)
-    const [{data:accountData,error:accountError},{data,error}]=await Promise.all([accountsRequest,query])
-    if(accountError||error){setError(accountError?.message||error?.message||'خطا در بارگذاری اطلاعات');setRows([]);setBaseAccounts([])}
-    else {setBaseAccounts(accountData||[]);setRows(data||[])}
+    let purchasesQuery=supabase.from('purchases').select('total,paid,currency,purchase_date').eq('org_id',orgId).eq('status','posted')
+    let salesQuery=supabase.from('sales').select('total,paid,currency,sale_date').eq('org_id',orgId).eq('status','posted')
+    let partyQuery=supabase.from('party_ledger').select('party_type,currency,debit,credit,entry_date').eq('org_id',orgId)
+    if(branchId){purchasesQuery=purchasesQuery.eq('branch_id',branchId);salesQuery=salesQuery.eq('branch_id',branchId);partyQuery=partyQuery.eq('branch_id',branchId)}
+    if(fromDate){purchasesQuery=purchasesQuery.gte('purchase_date',fromDate);salesQuery=salesQuery.gte('sale_date',fromDate)}
+    if(toDate){purchasesQuery=purchasesQuery.lte('purchase_date',toDate);salesQuery=salesQuery.lte('sale_date',toDate);partyQuery=partyQuery.lte('entry_date',toDate)}
+    if(currency!=='ALL'){purchasesQuery=purchasesQuery.eq('currency',currency);salesQuery=salesQuery.eq('currency',currency);partyQuery=partyQuery.eq('currency',currency)}
+    const [{data:accountData,error:accountError},{data,error},purchaseRes,saleRes,partyRes]=await Promise.all([accountsRequest,query,purchasesQuery,salesQuery,partyQuery])
+    const summaryError=purchaseRes.error||saleRes.error||partyRes.error
+    if(accountError||error||summaryError){setError(accountError?.message||error?.message||summaryError?.message||'خطا در بارگذاری اطلاعات');setRows([]);setBaseAccounts([]);setOperationSummary({})}
+    else {
+      setBaseAccounts(accountData||[])
+      setRows(data||[])
+      const summary={}
+      const ensure=cur=>summary[cur]||(summary[cur]={purchases:0,supplierPaid:0,sales:0,customerReceived:0,customerReceivable:0,supplierPayable:0})
+      ;(purchaseRes.data||[]).forEach(x=>{const v=ensure(x.currency||'AFN');v.purchases+=Number(x.total||0);v.supplierPaid+=Number(x.paid||0)})
+      ;(saleRes.data||[]).forEach(x=>{const v=ensure(x.currency||'AFN');v.sales+=Number(x.total||0);v.customerReceived+=Number(x.paid||0)})
+      ;(partyRes.data||[]).forEach(x=>{
+        const v=ensure(x.currency||'AFN'),net=Number(x.debit||0)-Number(x.credit||0)
+        if(x.party_type==='supplier'){if(net<0)v.supplierPayable+=Math.abs(net)}
+        else if(net>0)v.customerReceivable+=net
+      })
+      setOperationSummary(summary)
+    }
     setLoading(false)
   }
 
@@ -94,6 +116,21 @@ export default function TrialBalance({orgId,branchId}) {
       <div className="panel-head">
         <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>فهرست همه حساب‌ها با گردش و بیلانس اسناد ثبت نهایی‌شده</p></div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="outline" onClick={printReport} disabled={loading||!displayedAccounts.length}><Printer size={15}/> چاپ</button><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button></div>
+      </div>
+      <div className="panel" style={{marginTop:14}}>
+        <div className="panel-head"><div><h3>خلاصه جداگانه خرید، فروش و حساب‌ها</h3><p>ارقام عملیاتی مستقل از جمع گردش تراز آزمایشی محاسبه می‌شوند.</p></div></div>
+        {Object.entries(operationSummary).map(([cur,v])=><div key={cur} style={{marginBottom:14}}>
+          <h4 style={{margin:'8px 0',fontSize:14}}>{cur}</h4>
+          <div className="financial-grid">
+            <div><span>خرید کل</span><strong>{fmt(v.purchases)}</strong></div>
+            <div><span>پرداخت به فروشندگان</span><strong>{fmt(v.supplierPaid)}</strong></div>
+            <div><span>فروش کل</span><strong>{fmt(v.sales)}</strong></div>
+            <div><span>رسید از مشتریان</span><strong>{fmt(v.customerReceived)}</strong></div>
+            <div><span>قرض مشتریان</span><strong>{fmt(v.customerReceivable)}</strong></div>
+            <div><span>طلب فروشندگان</span><strong>{fmt(v.supplierPayable)}</strong></div>
+          </div>
+        </div>)}
+        <p className="muted" style={{fontSize:12}}>موجودی اجناس و بیلانس حساب صندوق در جدول تراز آزمایشی جداگانه دیده می‌شود. رسید و پرداخت در این خلاصه از مبلغ پرداخت‌شدهٔ بیل‌ها و گردش حساب طرف‌ها گرفته می‌شود.</p>
       </div>
       <div className="form-grid three">
         <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
