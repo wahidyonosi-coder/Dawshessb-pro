@@ -4,6 +4,7 @@ import { CalendarDays, Eye, Printer, RefreshCw } from 'lucide-react'
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const firstDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'}
+const nextDate=value=>{const [y,m,d]=value.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+1)).toISOString().slice(0,10)}
 const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 const dateOf=v=>String(v||'').slice(0,10)
@@ -12,7 +13,7 @@ const totalsByCurrency=(xs,field='total')=>xs.reduce((a,x)=>{const k=x.currency|
 const fmtTotals=obj=>Object.entries(obj||{}).map(([c,n])=>fmt(n,c)).join(' · ')||'0 AFN'
 
 export default function DailySummaryReport({orgId,branchId}) {
-  const [from,setFrom]=useState(firstDay())
+  const [from,setFrom]=useState('')
   const [to,setTo]=useState(today())
   const [mode,setMode]=useState('daily')
   const [data,setData]=useState({purchases:[],sales:[],expenses:[],customerPayments:[],supplierPayments:[],purchaseReturns:[],salesReturns:[]})
@@ -20,7 +21,7 @@ export default function DailySummaryReport({orgId,branchId}) {
   const [error,setError]=useState('')
 
   const load=useCallback(async()=>{
-    if(!orgId||!branchId)return
+    if(!orgId||!branchId||!from)return
     if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
     setBusy(true);setError('')
     const [p,s,e,cp,sp,pr,sr]=await Promise.all([
@@ -29,8 +30,8 @@ export default function DailySummaryReport({orgId,branchId}) {
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
       supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
-      supabase.from('purchase_returns').select('id,purchase_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59'),
-      supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00').lte('return_date',to+'T23:59:59')
+      supabase.from('purchase_returns').select('id,purchase_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
+      supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30')
     ])
     const failed=[p,s,e,cp,sp,pr,sr].find(x=>x.error)
     if(failed){setError(failed.error.message||'بارگذاری گزارش انجام نشد.');setBusy(false);return}
@@ -51,6 +52,30 @@ export default function DailySummaryReport({orgId,branchId}) {
     setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns,salesReturns})
     setBusy(false)
   },[orgId,branchId,from,to])
+  useEffect(()=>{
+    let active=true
+    if(!orgId||!branchId){setFrom('');return ()=>{active=false}}
+    setFrom('')
+    const initializeRange=async()=>{
+      const sources=[
+        ['purchases','purchase_date'],['sales','sale_date'],['expenses','expense_date'],
+        ['customer_payments','payment_date'],['supplier_payments','payment_date'],
+        ['purchase_returns','return_date'],['sales_returns','return_date']
+      ]
+      try {
+        const results=await Promise.all(sources.map(([table,column])=>supabase.from(table).select(column).eq('org_id',orgId).eq('branch_id',branchId).order(column,{ascending:true}).limit(1)))
+        const failed=results.find(x=>x.error)
+        if(failed)throw failed.error
+        const dates=results.flatMap((x,i)=>x.data?.[0]?.[sources[i][1]]?[dateOf(x.data[0][sources[i][1]])]:[]).filter(Boolean).sort()
+        if(active)setFrom(dates[0]||firstDay())
+      } catch(e) {
+        if(active){setError(e?.message||'تاریخ شروع گزارش بارگذاری نشد.');setFrom(firstDay())}
+      }
+    }
+    initializeRange()
+    return ()=>{active=false}
+  },[orgId,branchId])
+
   useEffect(()=>{load()},[load])
 
   const report=useMemo(()=>{
