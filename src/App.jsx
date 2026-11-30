@@ -727,7 +727,7 @@ export default function App() {
       <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
-      <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId}/ >}
+      <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId}/>}
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='settings'&&(
           <div className="stack">
