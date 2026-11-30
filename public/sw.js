@@ -9,7 +9,7 @@ self.addEventListener('install',event=>{
     if(response.ok){
       const html=await response.clone().text()
       await cache.put('/index.html',response)
-      const assets=[...html.matchAll(/(?:src|href)="([^\"]+\\.(?:js|css)(?:\\?[^\"]*)?)"/g)].map(match=>new URL(match[1],self.location.origin).href)
+      const assets=[...html.matchAll(/(?:src|href)="([^\"]+\.(?:js|css)(?:\?[^\"]*)?)"/g)].map(match=>new URL(match[1],self.location.origin).href)
       if(assets.length)await cache.addAll(assets)
     }
     await self.skipWaiting()
