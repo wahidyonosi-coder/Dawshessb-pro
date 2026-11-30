@@ -194,7 +194,7 @@ export default function App() {
     return()=>{active=false}
   },[org?.id,session?.user?.id])
   useEffect(()=>{
-    if(!['purchase','sale'].includes(modal)||!org?.id||!session?.user?.id)return
+    if(!['purchase','sale'].includes(modal)||!org?.id||!session?.user?.id||savedTransactionDraft)return
     const form=modal==='purchase'?purchaseForm:saleForm
     const meaningful=Boolean(form.supplier_id||form.customer_id||form.invoice_no||lines.some(l=>l.product_id||Number(l.quantity)!==1||Number(l.unit_price)!==0||Number(l.discount)!==0||l.batch_number||l.expiry_date))
     if(!meaningful)return
@@ -204,7 +204,7 @@ export default function App() {
         .catch(()=>setTransactionDraftNotice('ذخیرهٔ خودکار پیش‌نویس انجام نشد.'))
     },700)
     return()=>clearTimeout(timer)
-  },[modal,purchaseForm,saleForm,lines,org?.id,session?.user?.id,branchId,warehouseId])
+  },[modal,purchaseForm,saleForm,lines,org?.id,session?.user?.id,branchId,warehouseId,savedTransactionDraft])
 
   useEffect(()=>{
     if(modal==='purchase'&&purchaseForm.supplier_id) refreshPreviousBalance('purchase',purchaseForm.supplier_id,purchaseForm.currency)
@@ -768,6 +768,8 @@ export default function App() {
       <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
+      {savedTransactionDraft&&<div className="alert global-alert" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><AlertCircle size={17}/><span style={{flex:1}}>یک فورم نیمه‌کارهٔ {savedTransactionDraft.kind==='purchase'?'خرید':'فروش'} از قبل ذخیره شده است. هنوز سند مالی ثبت نشده.</span><button className="primary small" onClick={restoreSavedTransactionDraft}>بازیابی فورم</button><button className="outline small" onClick={discardSavedTransactionDraft}>حذف پیش‌نویس</button></div>}
+      {transactionDraftNotice&&<div className="muted" style={{fontSize:12,margin:'4px 0 8px'}}>{transactionDraftNotice}</div>}
       <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId} onSynced={loadData}/>}
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='settings'&&(
