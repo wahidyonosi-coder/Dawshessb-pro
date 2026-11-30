@@ -596,26 +596,6 @@ export default function App() {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
       const rate=Number(form.exchange_rate)
       if(!Number.isFinite(rate)||rate<=0||(form.currency==='AFN'&&rate!==1)||(form.currency==='USD'&&(!form.exchange_rate||rate===1)))throw new Error('نرخ تبدیل درست نیست؛ نرخ یک دالر را به افغانی وارد کنید.')
-      if(!isPurchase){
-        const requiredByProduct={}
-        for(const line of valid) requiredByProduct[line.product_id]=(requiredByProduct[line.product_id]||0)+Number(line.quantity)
-        const productIds=Object.keys(requiredByProduct)
-        const {data:batchRows,error:stockError}=await supabase.from('batch_stock')
-          .select('product_id,current_quantity')
-          .eq('org_id',org.id).eq('branch_id',branchId).eq('warehouse_id',warehouseId)
-          .gte('expiry_date',today()).gt('current_quantity',0).in('product_id',productIds)
-        if(stockError)throw new Error('موجودی گدام بررسی نشد؛ فروش ثبت نگردید: '+stockError.message)
-        const availableByProduct={}
-        for(const row of batchRows||[]) availableByProduct[row.product_id]=(availableByProduct[row.product_id]||0)+Number(row.current_quantity||0)
-        const shortages=productIds.filter(id=>(availableByProduct[id]||0)+1e-9<requiredByProduct[id])
-        if(shortages.length){
-          const details=shortages.map(id=>{
-            const name=productById(id)?.name||'جنس انتخاب‌شده'
-            return name+' (درخواست: '+requiredByProduct[id]+'، موجود: '+(availableByProduct[id]||0)+')'
-          }).join('؛ ')
-          throw new Error('موجودی کافی نیست. این جنس‌ها در گدام انتخاب‌شده موجودی کافی ندارند: '+details+'. بیل فروش ثبت نشد.')
-        }
-      }
       const total=valid.reduce((a,l)=>a+Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),0)
       const paid=form.payment_type==='cash'?total:form.payment_type==='credit'?0:Number(form.paid_amount||0)
       if(form.payment_type!=='cash'&&!(isPurchase?form.supplier_id:form.customer_id))throw new Error(isPurchase?'برای خرید نسیه یا قسمی، فروشنده را انتخاب کنید تا بدهی او ثبت شود.':'برای فروش نسیه یا قسمی، مشتری را انتخاب کنید تا بدهی او ثبت شود.')
@@ -644,6 +624,26 @@ export default function App() {
         setModal('');setLines([blankLine()])
         setSaving(false)
         return
+      }
+      if(!isPurchase){
+        const requiredByProduct={}
+        for(const line of valid) requiredByProduct[line.product_id]=(requiredByProduct[line.product_id]||0)+Number(line.quantity)
+        const productIds=Object.keys(requiredByProduct)
+        const {data:batchRows,error:stockError}=await supabase.from('batch_stock')
+          .select('product_id,current_quantity')
+          .eq('org_id',org.id).eq('branch_id',branchId).eq('warehouse_id',warehouseId)
+          .gte('expiry_date',today()).gt('current_quantity',0).in('product_id',productIds)
+        if(stockError)throw new Error('موجودی گدام بررسی نشد؛ فروش ثبت نگردید: '+stockError.message)
+        const availableByProduct={}
+        for(const row of batchRows||[]) availableByProduct[row.product_id]=(availableByProduct[row.product_id]||0)+Number(row.current_quantity||0)
+        const shortages=productIds.filter(id=>(availableByProduct[id]||0)+1e-9<requiredByProduct[id])
+        if(shortages.length){
+          const details=shortages.map(id=>{
+            const name=productById(id)?.name||'جنس انتخاب‌شده'
+            return name+' (درخواست: '+requiredByProduct[id]+'، موجود: '+(availableByProduct[id]||0)+')'
+          }).join('؛ ')
+          throw new Error('موجودی کافی نیست. این جنس‌ها در گدام انتخاب‌شده موجودی کافی ندارند: '+details+'. بیل فروش ثبت نشد.')
+        }
       }
       let previousBalanceAmount=0
       if(selectedPartyId){
