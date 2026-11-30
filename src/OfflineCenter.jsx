@@ -63,7 +63,7 @@ export default function OfflineCenter() {
       <div className="panel-head"><div><h3>وضعیت اتصال</h3><p>وضعیت اینترنت و دسترسی برنامه</p></div><span className={'status '+(online?'active-status':'low-status')}>{online?'متصل به اینترنت':'بدون اینترنت'}</span></div>
       <div className="form-grid two">
         <div className="stat-card"><div className="stat-icon">{online?<Wifi size={21}/>:<WifiOff size={21}/>}</div><div><small>شبکه</small><strong>{online?'آنلاین':'آفلاین'}</strong></div></div>
-        <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>{online?'اتصال سرور در دسترس':'در انتظار اتصال'}</strong></div></div>
+        <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>همگام‌سازی خودکار هنوز فعال نیست</strong></div></div>
       </div>
       <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'برنامه به اینترنت دسترسی دارد. عملیات مالی پس از تأیید سرور ثبت می‌شوند.':'نسخهٔ پوستهٔ برنامه از حافظهٔ مرورگر باز می‌شود؛ برای ثبت و تأیید تراکنش‌های مالی، اینترنت لازم است.'}</div>
     </div>
