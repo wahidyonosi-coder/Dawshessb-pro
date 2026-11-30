@@ -53,11 +53,16 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
     })
     const period=all.filter(x=>String(x.entry_date||'').slice(0,10)>=from&&String(x.entry_date||'').slice(0,10)<=to)
     const grouped={}
-    period.forEach(x=>{
+    all.forEach(x=>{
       const p=parties.find(y=>y.id===x.party_id)
       const currency=x.currency||'AFN'
       const key=x.party_id+'|'+currency
       if(!grouped[key])grouped[key]={party:p,currency,rows:[],debit:0,credit:0,increase:0,decrease:0}
+    })
+    period.forEach(x=>{
+      const currency=x.currency||'AFN'
+      const key=x.party_id+'|'+currency
+      if(!grouped[key])return
       grouped[key].rows.push(x)
       grouped[key].debit+=Number(x.debit||0)
       grouped[key].credit+=Number(x.credit||0)
@@ -79,7 +84,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
       const k=g.currency
       if(!out[k])out[k]={customerReceivable:0,customerAdvance:0,supplierPayable:0,supplierAdvance:0}
       const balance=Number(report.balances[g.party.id+'|'+k]||0)
-      if(g.rows[0]?.party_type==='supplier'){
+      if(g.party?.party_type==='supplier'){
         if(balance>=0)out[k].supplierPayable+=balance;else out[k].supplierAdvance+=Math.abs(balance)
       }else{
         if(balance>=0)out[k].customerReceivable+=balance;else out[k].customerAdvance+=Math.abs(balance)
@@ -91,7 +96,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
   function sendCustomerWhatsApp(g,mode='summary'){
     const phone=String(g.party?.phone||'').replace(/\D/g,'').replace(/^0/,'93')
     if(!phone){alert('برای این طرف حساب شماره تماس ثبت نشده است.');return}
-    const supplier=g.rows[0]?.party_type==='supplier'
+    const supplier=g.party?.party_type==='supplier'
     const balance=Number(report.balances[g.party.id+'|'+g.currency]||0)
     const sign=supplier?-1:1
     const opening=balance-sign*(g.debit-g.credit)
@@ -113,7 +118,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
   function openPartyStatement(g){
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره جدید را بدهید.');return}
-    const supplier=g.rows[0]?.party_type==='supplier'
+    const supplier=g.party?.party_type==='supplier'
     const sign=supplier?-1:1
     const balance=Number(report.balances[g.party.id+'|'+g.currency]||0)
     const opening=balance-sign*(g.debit-g.credit)
@@ -135,7 +140,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره جدید را بدهید.');return}
     const sections=report.groups.map(g=>{
-      const supplier=g.rows[0]?.party_type==='supplier'
+      const supplier=g.party?.party_type==='supplier'
       const sign=supplier?-1:1
       const opening=report.balances[g.party.id+'|'+g.currency]-sign*(g.debit-g.credit)
       let running=opening
@@ -175,7 +180,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
         <div className="pl-card"><span>تعداد معاملات در دوره</span><strong>{report.periodCount}</strong></div>
       </div>
       <div className="table-wrap"><table><thead><tr><th>طرف حساب</th><th>نوع</th><th>ارز</th><th>افزایش حساب دوره</th><th>کاهش حساب دوره</th><th>مانده کل</th><th>عملیات</th></tr></thead><tbody>
-        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.rows[0]?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.increase,g.currency)}</td><td>{fmt(g.decrease,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {g.rows[0]?.party_type==='supplier'?(balance>=0?'باقی پرداختی به فروشنده':'طلب از فروشنده'):(balance>=0?'طلب دواخانه':'پیش‌پرداخت مشتری')}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>openPartyStatement(g)}><Eye size={13}/> نمایش صورت‌حساب</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>setWhatsAppTarget(g)}><MessageCircle size={13}/> ارسال با واتساپ</button></div></td></tr>})}
+        {report.groups.map((g,i)=>{const balance=report.balances[g.party.id+'|'+g.currency]||0;return <tr key={g.party.id+'|'+g.currency}><td><b>{g.party?.name||'—'}</b></td><td>{g.party?.party_type==='supplier'?'فروشنده':'مشتری'}</td><td>{g.currency}</td><td>{fmt(g.increase,g.currency)}</td><td>{fmt(g.decrease,g.currency)}</td><td><b>{fmt(Math.abs(balance),g.currency)} {g.party?.party_type==='supplier'?(balance>=0?'باقی پرداختی به فروشنده':'طلب از فروشنده'):(balance>=0?'طلب دواخانه':'پیش‌پرداخت مشتری')}</b></td><td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button className="outline small" onClick={()=>openPartyStatement(g)}><Eye size={13}/> نمایش صورت‌حساب</button><button className="outline small" style={{color:'#15803d',borderColor:'#86efac'}} onClick={()=>setWhatsAppTarget(g)}><MessageCircle size={13}/> ارسال با واتساپ</button></div></td></tr>})}
         {!report.groups.length&&<tr><td colSpan="7">برای این بازه معامله‌ای ثبت نشده است.</td></tr>}
       </tbody></table></div>
       <div className="pl-note">در حساب مشتری، افزایش حساب نشان‌دهندهٔ فروش و کاهش حساب نشان‌دهندهٔ پول دریافت‌شده است. در حساب فروشنده، افزایش حساب نشان‌دهندهٔ خرید و کاهش حساب نشان‌دهندهٔ پول پرداخت‌شده است. ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند.</div>
