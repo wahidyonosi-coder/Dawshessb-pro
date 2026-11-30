@@ -49,6 +49,7 @@ const navGroups = [
 ]
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
+  { id:'settings', label:'تنظیمات سایت', icon:Settings },
   ...navGroups.flatMap(group=>group.items),
 ]
 function Field({label, children}) {
@@ -697,6 +698,42 @@ export default function App() {
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
       <div className="page-content">        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='settings'&&(
+          <div className="stack">
+            <div className="panel">
+              <div className="panel-head"><div><h3>تنظیمات عمومی سایت</h3><p>معلومات سازمان، شعبه و گدام فعال</p></div><button className="outline" onClick={()=>loadWorkspace()} disabled={busy}><RefreshCw size={15}/> تازه‌سازی معلومات</button></div>
+              <div className="form-grid three">
+                <Field label="نام سازمان"><input value={org?.name||'—'} readOnly /></Field>
+                <Field label="نقش دسترسی شما"><input value={org?.role||'—'} readOnly /></Field>
+                <Field label="واحد پول اصلی"><input value={org?.base_currency||'AFN'} readOnly /></Field>
+                <Field label="شعبه فعال"><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}{b.code?' · '+b.code:''}</option>)}</select></Field>
+                <Field label="گدام فعال"><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+                <Field label="حساب واردشده"><input value={session?.user?.email||'—'} readOnly /></Field>
+              </div>
+            </div>
+            <div className="panel">
+              <div className="panel-head"><div><h3>نیازمندی‌ها و امکانات سایت</h3><p>وضعیت بخش‌های اصلی سیستم</p></div></div>
+              <div className="table-wrap"><table>
+                <thead><tr><th>بخش</th><th>وضعیت</th><th>توضیحات</th></tr></thead>
+                <tbody>
+                  <tr><td><b>اتصال دیتابیس</b></td><td><span className="status active-status">متصل</span></td><td>اتصال Supabase برای ذخیره و دریافت معلومات.</td></tr>
+                  <tr><td><b>امنیت حساب</b></td><td><span className={'status '+(mfaMode==='verified'?'active-status':'low-status')}>{mfaMode==='verified'?'فعال':'نیازمند بررسی'}</span></td><td>ورود دومرحله‌ای با کُد برنامه Authenticator.</td></tr>
+                  <tr><td><b>مدیریت شعبه و گدام</b></td><td><span className={'status '+(branches.length&&warehouses.length?'active-status':'low-status')}>{branches.length&&warehouses.length?'آماده':'نیازمند تنظیم'}</span></td><td>انتخاب شعبه و گدام از همین صفحه یا نوار بالای سایت.</td></tr>
+                  <tr><td><b>واحد پول</b></td><td><span className="status active-status">فعال</span></td><td>ثبت معاملات به افغانی و دالر با نرخ تبدیل.</td></tr>
+                  <tr><td><b>چاپ و اسناد</b></td><td><span className="status active-status">فعال</span></td><td>چاپ بیل و گزارش‌ها و دریافت فایل PDF.</td></tr>
+                  <tr><td><b>ارسال بیل</b></td><td><span className="status active-status">فعال</span></td><td>اشتراک‌گذاری بیل از طریق واتساپ در دستگاه‌های پشتیبانی‌شده.</td></tr>
+                  <tr><td><b>موجودی و تاریخ انقضا</b></td><td><span className="status active-status">فعال</span></td><td>کنترول موجودی گدام، بچ و تاریخ انقضای اجناس.</td></tr>
+                  <tr><td><b>گزارش‌ها</b></td><td><span className="status active-status">فعال</span></td><td>گزارش سود و زیان، صندوق، گردش حساب و خلاصه روزانه و ماهانه.</td></tr>
+                </tbody>
+              </table></div>
+            </div>
+            <div className="panel">
+              <div className="panel-head"><div><h3>مدیریت حساب و دسترسی</h3><p>عملیات امنیتی حساب کاربری</p></div></div>
+              <div className="head-actions"><button className="outline" onClick={signOut} disabled={busy}><LogOut size={16}/> خروج از حساب</button></div>
+              <p className="muted">برای تغییر ایمیل، رمز عبور یا روش تأیید دومرحله‌ای، از بخش مدیریت حساب کاربری استفاده کنید. این صفحه تنظیمات عملیاتی سایت را نمایش می‌دهد و معلومات مالی یا سوابق ثبت‌شده را تغییر نمی‌دهد.</p>
+            </div>
+          </div>
+        )}
         {page === 'products' && (
           <>
             <div className="page-toolbar">
