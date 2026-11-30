@@ -9,6 +9,7 @@ export default function TrialBalance({orgId,branchId}) {
   const [fromDate,setFromDate]=useState('')
   const [toDate,setToDate]=useState('')
   const [currency,setCurrency]=useState('ALL')
+  const [showZeroAccounts,setShowZeroAccounts]=useState(true)
   const [rows,setRows]=useState([])
   const [baseAccounts,setBaseAccounts]=useState([])
   const [loading,setLoading]=useState(false)
@@ -60,19 +61,21 @@ export default function TrialBalance({orgId,branchId}) {
     }).sort((a,b)=>String(a.code).localeCompare(String(b.code))||a.currency.localeCompare(b.currency))
   },[rows,baseAccounts,currency])
 
-  const totals=useMemo(()=>accounts.reduce((s,a)=>{
+  const displayedAccounts=useMemo(()=>showZeroAccounts?accounts:accounts.filter(a=>a.debit!==0||a.credit!==0||a.balanceDebit!==0||a.balanceCredit!==0),[accounts,showZeroAccounts])
+
+  const totals=useMemo(()=>displayedAccounts.reduce((s,a)=>{
     const c=a.currency
     if(!s[c])s[c]={debit:0,credit:0,balanceDebit:0,balanceCredit:0}
     s[c].debit+=a.debit;s[c].credit+=a.credit
     s[c].balanceDebit+=a.balanceDebit;s[c].balanceCredit+=a.balanceCredit
     return s
-  },{}),[accounts])
+  },{}),[displayedAccounts])
 
 
   function printReport(){
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
-    const body=accounts.map((a,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+a.currency+'</td><td>'+fmt(a.debit)+'</td><td>'+fmt(a.credit)+'</td><td>'+fmt(a.balanceDebit)+'</td><td>'+fmt(a.balanceCredit)+'</td></tr>').join('')
+    const body=displayedAccounts.map((a,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+a.currency+'</td><td>'+fmt(a.debit)+'</td><td>'+fmt(a.credit)+'</td><td>'+fmt(a.balanceDebit)+'</td><td>'+fmt(a.balanceCredit)+'</td></tr>').join('')
     const sums=Object.entries(totals).map(([cur,t])=>'<p><b>'+cur+'</b> — مجموع قرضدار: '+fmt(t.debit)+' | مجموع طلبکار: '+fmt(t.credit)+' | بیلانس قرضدار: '+fmt(t.balanceDebit)+' | بیلانس طلبکار: '+fmt(t.balanceCredit)+'</p>').join('')
     w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>تراز آزمایشی</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}h2{margin-bottom:6px}p{margin:5px 0 15px;color:#475569}table{width:100%;border-collapse:collapse}th{background:#e8edf5}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right}@media print{thead{display:table-header-group}}</style></head><body><h2>تراز آزمایشی</h2><p>از تاریخ: '+esc(fromDate||'ابتدای اسناد')+' &nbsp; تا تاریخ: '+esc(toDate||'آخرین اسناد')+' &nbsp; واحد پول: '+esc(currency==='ALL'?'همه واحدها':currency)+'</p><table><thead><tr><th>شماره</th><th>کُد حساب</th><th>نام حساب</th><th>واحد پول</th><th>مجموع قرضدار</th><th>مجموع طلبکار</th><th>بیلانس قرضدار</th><th>بیلانس طلبکار</th></tr></thead><tbody>'+body+'</tbody></table>'+sums+'<script>window.onload=function(){window.print()}<\\/script></body></html>')
     w.document.close()
@@ -82,22 +85,23 @@ export default function TrialBalance({orgId,branchId}) {
     <section className="panel">
       <div className="panel-head">
         <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>فهرست همه حساب‌ها با گردش و بیلانس اسناد ثبت نهایی‌شده</p></div>
-        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="outline" onClick={printReport} disabled={loading||!accounts.length}><Printer size={15}/> چاپ</button><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button></div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="outline" onClick={printReport} disabled={loading||!displayedAccounts.length}><Printer size={15}/> چاپ</button><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button></div>
       </div>
       <div className="form-grid three">
         <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
         <label className="field"><span>تا تاریخ</span><input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
         <label className="field"><span>واحد پول</span><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="ALL">همه واحدها</option><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
+        <label className="field" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:9,cursor:'pointer'}}><input type="checkbox" checked={showZeroAccounts} onChange={e=>setShowZeroAccounts(e.target.checked)} style={{width:18,height:18}}/><span>نمایش حساب‌های صفر</span></label>
       </div>
       {error&&<div className="alert error">{error}</div>}
       <div className="table-wrap"><table>
         <thead><tr><th>کُد حساب</th><th>نام حساب</th><th>واحد پول</th><th>مجموع قرضدار</th><th>مجموع طلبکار</th><th>بیلانس قرضدار</th><th>بیلانس طلبکار</th></tr></thead>
-        <tbody>{accounts.map(a=><tr key={a.id+'-'+a.currency}>
+        <tbody>{displayedAccounts.map(a=><tr key={a.id+'-'+a.currency}>
           <td><b>{a.code}</b></td><td>{a.name}</td><td>{a.currency}</td>
           <td>{fmt(a.debit)}</td><td>{fmt(a.credit)}</td><td>{fmt(a.balanceDebit)}</td><td>{fmt(a.balanceCredit)}</td>
         </tr>)}</tbody>
       </table>
-      {!loading&&!accounts.length&&<div className="empty"><CalendarDays size={25}/><span>حسابی برای نمایش پیدا نشد.</span></div>}
+      {!loading&&!displayedAccounts.length&&<div className="empty"><CalendarDays size={25}/><span>حسابی برای نمایش پیدا نشد.</span></div>}
       {loading&&<div className="empty">در حال محاسبهٔ تراز آزمایشی...</div>}</div>
       {Object.entries(totals).map(([cur,t])=><div className="financial-grid" key={cur}>
         <div><span>جمع قرضدار ({cur})</span><strong>{fmt(t.debit)}</strong></div>
@@ -105,7 +109,7 @@ export default function TrialBalance({orgId,branchId}) {
         <div><span>بیلانس قرضدار ({cur})</span><strong>{fmt(t.balanceDebit)}</strong></div>
         <div><span>بیلانس طلبکار ({cur})</span><strong>{fmt(t.balanceCredit)}</strong></div>
       </div>)}
-      <p className="muted" style={{fontSize:12}}>تمام حساب‌های کدینگ نمایش داده می‌شوند؛ حساب‌های بدون گردش بیلانس صفر دارند. اسناد پیش‌نویس شامل محاسبه نیستند و افغانی و دالر جداگانه محاسبه می‌شوند.</p>
+      <p className="muted" style={{fontSize:12}}>با گزینهٔ «نمایش حساب‌های صفر» می‌توانید حساب‌های بدون گردش را نیز ببینید یا پنهان کنید؛ اسناد پیش‌نویس شامل محاسبه نیستند و افغانی و دالر جداگانه محاسبه می‌شوند.</p>
     </section>
   </div>
 }
