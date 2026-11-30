@@ -10,7 +10,6 @@ export default function JournalEntries({orgId,branchId}) {
   const [accounts,setAccounts]=useState([])
   const [entries,setEntries]=useState([])
   const [date,setDate]=useState(today())
-  const [voucherNo,setVoucherNo]=useState('')
   const [description,setDescription]=useState('')
   const [currency,setCurrency]=useState('AFN')
   const [rate,setRate]=useState('1')
@@ -42,26 +41,27 @@ export default function JournalEntries({orgId,branchId}) {
   async function save(){
     setError('');setNotice('')
     if(!orgId){setError('سازمان انتخاب نشده است.');return}
-    if(!voucherNo.trim()||!description.trim()){setError('شماره سند و شرح سند را وارد کنید.');return}
+    if(!description.trim()){setError('شرح سند را وارد کنید.');return}
     if(lines.some(x=>!x.account_id)){setError('برای تمام اقلام سند، حساب انتخاب کنید.');return}
     if(lines.some(x=>Number(x.debit||0)<0||Number(x.credit||0)<0||(!Number(x.debit||0)&&!Number(x.credit||0)))){setError('مبلغ قرضدار یا طلبکار هر قلم را درست وارد کنید.');return}
     if(debit<=0||Math.abs(debit-credit)>0.001){setError('جمع قرضدار و طلبکار باید مساوی باشد.');return}
     setSaving(true)
     const {data,error}=await supabase.rpc('create_draft_journal_entry',{
-      p_org_id:orgId,p_branch_id:branchId||null,p_voucher_no:voucherNo.trim(),p_voucher_date:date,
+      p_org_id:orgId,p_branch_id:branchId||null,p_voucher_no:null,p_voucher_date:date,
       p_description:description.trim(),p_currency:currency,p_exchange_rate:Number(rate),
       p_lines:lines.map(x=>({account_id:x.account_id,description:x.description||null,debit:Number(x.debit||0),credit:Number(x.credit||0)}))
     })
+    if(error){setSaving(false);setError(error.message);return}
+    const saved=await supabase.from('journal_entries').select('voucher_no').eq('id',data).single()
     setSaving(false)
-    if(error){setError(error.message);return}
-    setNotice('سند به‌صورت پیش‌نویس ذخیره شد.')
-    setVoucherNo('');setDescription('');setLines([blankLine(),blankLine()]);await load()
+    setNotice(saved.data?.voucher_no ? `سند ${saved.data.voucher_no} به‌صورت پیش‌نویس ذخیره شد.` : 'سند به‌صورت پیش‌نویس ذخیره شد.')
+    setDescription('');setLines([blankLine(),blankLine()]);await load()
   }
   return <div className="stack">
     <section className="panel">
       <div className="panel-head"><div><h3><FileText size={18} style={{verticalAlign:'middle',marginLeft:7}}/> اسناد حسابداری</h3><p>ثبت سند جدید با رعایت توازن قرضدار و طلبکار</p></div><button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button></div>
       <div className="form-grid three">
-        <label className="field"><span>شماره سند</span><input value={voucherNo} onChange={e=>setVoucherNo(e.target.value)} placeholder="مثلاً JV-001"/></label>
+        <label className="field"><span>شماره سند</span><input value="خودکار هنگام ذخیره" readOnly disabled/></label>
         <label className="field"><span>تاریخ سند</span><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
         <label className="field"><span>واحد پول</span><select value={currency} onChange={e=>{setCurrency(e.target.value);setRate(e.target.value==='AFN'?'1':rate)}}><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
         <label className="field"><span>نرخ تبادله</span><input type="number" min="0.000001" step="0.000001" value={rate} onChange={e=>setRate(e.target.value)}/></label>
@@ -74,7 +74,7 @@ export default function JournalEntries({orgId,branchId}) {
       <div className="transaction-total invoice-summary"><span>جمع قرضدار</span><strong>{fmt(debit)} {currency}</strong><span>جمع طلبکار</span><strong>{fmt(credit)} {currency}</strong><span>تفاوت</span><strong>{fmt(Math.abs(debit-credit))} {currency}</strong></div>
       {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
       <div className="form-actions"><button className="primary" onClick={save} disabled={saving}>{saving?'در حال ذخیره...':<><Save size={16}/> ذخیره پیش‌نویس سند</>}</button></div>
-      <p className="muted" style={{fontSize:12}}>سند فعلاً به حالت پیش‌نویس ذخیره می‌شود و در حساب‌های واقعی یا موجودی تغییر ایجاد نمی‌کند.</p>
+      <p className="muted" style={{fontSize:12}}>شماره سند به‌صورت مسلسل و یکتا ساخته می‌شود. سند فعلاً پیش‌نویس است و در حساب‌های واقعی یا موجودی تغییر ایجاد نمی‌کند.</p>
     </section>
     <section className="panel">
       <div className="panel-head"><div><h3>فهرست اسناد حسابداری</h3><p>آخرین اسناد ثبت‌شده</p></div><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی شماره یا شرح سند"/></div></div>
