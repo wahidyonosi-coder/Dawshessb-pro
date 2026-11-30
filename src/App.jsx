@@ -124,8 +124,8 @@ export default function App() {
   const [saving,setSaving]=useState(false)
   const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
   const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
-  const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
-  const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
+  const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
+  const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
   const blankLine=()=>({product_id:'',quantity:'1',unit_price:'0',discount:'0',batch_number:'',expiry_date:''})
   const [lines,setLines]=useState([blankLine()])
   const [quickProduct,setQuickProduct]=useState(false)
@@ -199,8 +199,8 @@ export default function App() {
     setProductPickerSearch('');setQuickProduct(false);setLines([blankLine()])
     setProductForm({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
     setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
-    setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
-    setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''})
+    setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
+    setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
     setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
     setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
@@ -519,7 +519,7 @@ export default function App() {
     setSaving(false)
   }
   function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
-  function resetTransaction(kind){setLines([blankLine()]);setProductPickerSearch('');if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''});setModal(kind)}
+  function resetTransaction(kind){setLines([blankLine()]);setProductPickerSearch('');if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal(kind)}
   async function addQuickProduct(e) {
     e.preventDefault();if(saving)return;setSaving(true)
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
@@ -557,7 +557,7 @@ export default function App() {
         org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
         [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
         invoice_no:nextInvoiceNo,
-        currency:form.currency,exchange_rate:Number(form.exchange_rate||1),total,paid,
+        currency:form.currency,exchange_rate:Number(form.exchange_rate||1),total,paid,payment_method:form.payment_method||'cash',
         [isPurchase?'purchase_date':'sale_date']:form[isPurchase?'purchase_date':'sale_date'],
         status:'draft'
       }
@@ -725,7 +725,7 @@ export default function App() {
         {page==='general-ledger'&&<GeneralLedger orgId={org?.id} branchId={branchId} />}
         {page==='trial-balance'&&<TrialBalance orgId={org?.id} branchId={branchId} />}
         {page==='account-balances'&&<AccountBalances orgId={org?.id} branchId={branchId} />}
-        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
+        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
@@ -854,7 +854,7 @@ export default function App() {
         <Field label={modal==='purchase'?'فروشنده':'مشتری'}><select value={modal==='purchase'?purchaseForm.supplier_id:saleForm.customer_id} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,supplier_id:e.target.value}):setSaleForm({...saleForm,customer_id:e.target.value})}><option value="">نقدی / بدون طرف حساب</option>{parties.filter(p=>modal==='purchase'?['supplier','both'].includes(p.party_type):['customer','both'].includes(p.party_type)).map(p=><option value={p.id}>{p.name}</option>)}</select></Field>
         <Field label="شماره بل (خودکار)"><input value="" readOnly placeholder="۰۱، ۰۲، ۰۳ ..."/></Field>
         <Field label="تاریخ"><input type="date" value={modal==='purchase'?purchaseForm.purchase_date:saleForm.sale_date} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,purchase_date:e.target.value}):setSaleForm({...saleForm,sale_date:e.target.value})}/></Field><Field label="ارز سند"><select value={modal==='purchase'?purchaseForm.currency:saleForm.currency} onChange={e=>{const v=e.target.value;modal==='purchase'?setPurchaseForm({...purchaseForm,currency:v,exchange_rate:v==='AFN'?'1':''}):setSaleForm({...saleForm,currency:v,exchange_rate:v==='AFN'?'1':''})}}><option value="AFN">افغانی (AFN)</option><option value="USD">دالر (USD)</option></select></Field><Field label="نرخ تبدیل (یک واحد ارز به افغانی)"><input type="number" min="0.0001" step="0.0001" required disabled={(modal==='purchase'?purchaseForm.currency:saleForm.currency)==='AFN'} value={modal==='purchase'?purchaseForm.exchange_rate:saleForm.exchange_rate} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,exchange_rate:e.target.value}):setSaleForm({...saleForm,exchange_rate:e.target.value})} placeholder="مثلاً نرخ یک دالر"/></Field>
-        {<><Field label="نوع پرداخت"><select value={modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?purchaseForm.paid_amount:''}):setSaleForm({...saleForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?saleForm.paid_amount:''})}><option value="cash">نقدی</option><option value="credit">نسیه</option><option value="partial">پرداخت قسمی</option></select></Field>{(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='partial'&&<Field label="مبلغ پرداخت‌شده"><input type="number" min="0.01" step="0.01" value={modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,paid_amount:e.target.value}):setSaleForm({...saleForm,paid_amount:e.target.value})} placeholder="مبلغ پرداخت‌شده"/></Field>}</>}
+        {<><Field label="نوع پرداخت"><select value={modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?purchaseForm.paid_amount:''}):setSaleForm({...saleForm,payment_type:e.target.value,paid_amount:e.target.value==='partial'?saleForm.paid_amount:''})}><option value="cash">نقدی</option><option value="credit">نسیه</option><option value="partial">پرداخت قسمی</option></select></Field>{(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='partial'&&<Field label="مبلغ پرداخت‌شده"><input type="number" min="0.01" step="0.01" value={modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,paid_amount:e.target.value}):setSaleForm({...saleForm,paid_amount:e.target.value})} placeholder="مبلغ پرداخت‌شده"/></Field>}{(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)!=='credit'&&<Field label="روش پرداخت"><select value={modal==='purchase'?purchaseForm.payment_method:saleForm.payment_method} onChange={e=>modal==='purchase'?setPurchaseForm({...purchaseForm,payment_method:e.target.value}):setSaleForm({...saleForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانکی</option><option value="hawala">حواله</option></select></Field>}</>}
       </div>
       <div className="lines-head"><h4>اجناس سند</h4><button type="button" className="outline small" onClick={()=>setLines(current=>[...current,blankLine()])}><Plus size={15}/> افزودن جنس</button></div>
       <div className="product-picker-search"><Search size={16}/><input value={productPickerSearch} onChange={e=>setProductPickerSearch(e.target.value)} placeholder="نام جنس، جنریک یا شرکت را جستجو کنید..."/><span>{pickerProducts.length} جنس</span></div>
