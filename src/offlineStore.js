@@ -1,6 +1,6 @@
 const DB_NAME='dawahisab-offline-v1'
 const STORE_NAME='drafts'
-const DB_VERSION=1
+const DB_VERSION=2
 
 function openDb(){
   return new Promise((resolve,reject)=>{
@@ -8,6 +8,7 @@ function openDb(){
     const request=indexedDB.open(DB_NAME,DB_VERSION)
     request.onupgradeneeded=()=>{
       const db=request.result
+      if(!db.objectStoreNames.contains('sync_events')){const events=db.createObjectStore('sync_events',{keyPath:'id'});events.createIndex('scope','scope',{unique:false});events.createIndex('created_at','created_at',{unique:false})}
       if(!db.objectStoreNames.contains(STORE_NAME)){
         const store=db.createObjectStore(STORE_NAME,{keyPath:'id'})
         store.createIndex('scope','scope',{unique:false})
@@ -92,4 +93,17 @@ export async function updateOfflineDraftReview(id,orgId,userId,review){
       tx.onabort=()=>reject(tx.error||new Error('اجازهٔ تغییر این پیش‌نویس وجود ندارد.'))
     })
   }finally{db.close()}
+}
+
+export async function addOfflineSyncEvent(input){
+  const db=await openDb()
+  const event={id:crypto.randomUUID(),scope:input.org_id+':'+input.user_id,org_id:input.org_id,user_id:input.user_id,created_at:new Date().toISOString(),...input}
+  try{await new Promise((resolve,reject)=>{const tx=db.transaction('sync_events','readwrite');tx.objectStore('sync_events').add(event);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('ثبت تاریخچه انجام نشد.'));tx.onabort=()=>reject(tx.error||new Error('ثبت تاریخچه لغو شد.'))});return event}
+  finally{db.close()}
+}
+export async function listOfflineSyncEvents(orgId,userId,limit=40){
+  if(!orgId||!userId)return []
+  const db=await openDb()
+  try{return await new Promise((resolve,reject)=>{const tx=db.transaction('sync_events','readonly');const req=tx.objectStore('sync_events').index('scope').getAll(orgId+':'+userId);req.onsuccess=()=>resolve((req.result||[]).sort((x,y)=>y.created_at.localeCompare(x.created_at)).slice(0,limit));req.onerror=()=>reject(req.error||new Error('تاریخچه خوانده نشد.'))})}
+  finally{db.close()}
 }
