@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { Wifi, WifiOff, RefreshCw, Download, ShieldCheck, Cloud, Smartphone, Info, FileClock, Trash2 } from 'lucide-react'
 import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview } from './offlineStore'
 import { supabase } from './supabase'
@@ -17,6 +17,8 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
   const [draftBusy,setDraftBusy]=useState(false)
   const [reviewingId,setReviewingId]=useState('')
   const [syncingId,setSyncingId]=useState('')
+  const [reviewingAll,setReviewingAll]=useState(false)
+  const reconnectReviewRef=useRef(false)
 
   const readCacheInfo=useCallback(async()=>{
     if(!('caches' in window)){setCacheInfo({count:0,names:[]});return}
@@ -35,7 +37,20 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
   },[orgId,userId])
 
   useEffect(()=>{
-    const onOnline=()=>setOnline(true)
+    const onOnline=async()=>{
+      setOnline(true)
+      if(reconnectReviewRef.current||!orgId||!userId)return
+      reconnectReviewRef.current=true
+      setMessage('اینترنت وصل شد؛ پیش‌نویس‌ها به‌صورت خودکار بررسی می‌شوند، اما هیچ بیلی بدون تأیید شما ثبت نخواهد شد.')
+      try{
+        const rows=await listOfflineDrafts(orgId,userId)
+        for(const row of rows){
+          if(row.org_id===orgId&&row.user_id===userId)await reviewDraft(row)
+        }
+        setMessage('بررسی خودکار پیش‌نویس‌ها تمام شد. برای هر بیل آماده، ثبت نهایی را جداگانه تأیید کنید.')
+      }catch(e){setMessage('بررسی خودکار کامل نشد: '+(e.message||'خطای ارتباط'))}
+      finally{reconnectReviewRef.current=false}
+    }
     const onOffline=()=>setOnline(false)
     const onInstall=e=>{e.preventDefault();setInstallEvent(e)}
     const onInstalled=()=>{setInstalled(true);setInstallEvent(null);setMessage('برنامه به صفحهٔ اصلی افزوده شد.')}
@@ -122,6 +137,21 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     finally{setReviewingId('')}
   }
 
+  async function reviewAllDrafts(){
+    if(!navigator.onLine){setMessage('برای بررسی سرور، ابتدا اینترنت را وصل کنید.');return}
+    if(reviewingAll)return
+    setReviewingAll(true);setMessage('')
+    try{
+      const rows=await listOfflineDrafts(orgId,userId)
+      if(!rows.length){setMessage('پیش‌نویسی برای بررسی موجود نیست.');return}
+      for(const row of rows){
+        if(row.org_id===orgId&&row.user_id===userId)await reviewDraft(row)
+      }
+      setMessage('بررسی همهٔ پیش‌نویس‌ها انجام شد. ثبت هر بیل همچنان به تأیید جداگانهٔ شما نیاز دارد.')
+    }catch(e){setMessage('بررسی همه انجام نشد: '+(e.message||'خطای نامشخص'))}
+    finally{setReviewingAll(false)}
+  }
+
   async function syncDraft(draft){
     if(!online){setMessage('برای ثبت نهایی، اینترنت را وصل کنید.');return}
     if(!draft.review?.ready){setMessage('ابتدا بررسی سرور را با نتیجهٔ موفق انجام دهید.');return}
@@ -170,15 +200,15 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
         <div className="stat-card"><div className="stat-icon">{online?<Wifi size={21}/>:<WifiOff size={21}/>}</div><div><small>شبکه</small><strong>{online?'آنلاین':'آفلاین'}</strong></div></div>
         <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>ثبت نهایی با بررسی سرور و شناسه یکتا</strong></div></div>
       </div>
-      <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'پیش‌نویس‌های محلی هنوز سند مالی نیستند؛ ثبت نهایی فقط پس از بررسی سرور انجام می‌شود.':'می‌توانید خرید و فروش را به شکل پیش‌نویس روی همین دستگاه نگه دارید؛ صندوق و موجودی تا ثبت نهایی تغییر نمی‌کنند.'}</div>
+      <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'پیش‌نویس‌های محلی هنوز سند مالی نیستند؛ با وصل‌شدن اینترنت بررسی آن‌ها خودکار آغاز می‌شود، اما ثبت هر بیل نیازمند تأیید شما است.':'می‌توانید خرید و فروش را به شکل پیش‌نویس روی همین دستگاه نگه دارید؛ صندوق و موجودی تا ثبت نهایی تغییر نمی‌کنند.'}</div>
     </div>
 
     <div className="panel">
-      <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>فقط برای همین حساب و همین دستگاه قابل مشاهده است</p></div><FileClock size={22}/></div>
+      <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>فقط برای همین حساب و همین دستگاه قابل مشاهده است</p></div><div className="form-actions"><button className="outline small" onClick={reviewAllDrafts} disabled={!online||reviewingAll||reviewingId!==''||syncingId!==''||draftBusy}><RefreshCw size={14}/>{reviewingAll?'در حال بررسی همه...':'بررسی همه'}</button><FileClock size={22}/></div></div>
       {drafts.length? <div className="table-wrap"><table><thead><tr><th>نوع سند</th><th>تاریخ ذخیره</th><th>مجموع</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
         {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className={'status '+(d.review?.ready?'active-status':'low-status')}>{d.review?.ready?'بررسی مقدماتی موفق':d.review?'نیازمند اصلاح':'منتظر بررسی'}</span>{d.review?.issues?.length>0&&<small style={{display:'block',maxWidth:220,whiteSpace:'normal'}}>{d.review.issues.join('؛ ')}</small>}</td><td><div className="form-actions" style={{gap:6,flexWrap:'wrap'}}><button className="outline small" disabled={!online||reviewingId===d.id||syncingId===d.id||draftBusy} onClick={()=>reviewDraft(d)}><RefreshCw size={13}/>{reviewingId===d.id?'بررسی...':'بررسی سرور'}</button>{d.review?.ready&&<button className="primary small" disabled={!online||syncingId===d.id||reviewingId===d.id||draftBusy} onClick={()=>syncDraft(d)}><Cloud size={13}/>{syncingId===d.id?'در حال ثبت...':'ثبت نهایی امن'}</button>}<button className="danger small" disabled={draftBusy||reviewingId===d.id||syncingId===d.id} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></div></td></tr>)}
       </tbody></table></div>:<div className="empty"><FileClock size={26}/><span>پیش‌نویس آفلاین موجود نیست.</span></div>}
-      <div className="alert info" style={{marginTop:12}}>پس از بررسی موفق، «ثبت نهایی امن» سند را در یک تراکنش دیتابیس ثبت می‌کند. سرور دوباره دسترسی، موجودی، تاریخ انقضا و موجودی صندوق را بررسی می‌کند. شناسه یکتا مانع ثبت تکراری در صورت قطع اینترنت یا تکرار کلیک می‌شود. اگر ثبت ناموفق باشد، پیش‌نویس در دستگاه باقی می‌ماند.</div>
+      <div className="alert info" style={{marginTop:12}}>با وصل‌شدن اینترنت، پیش‌نویس‌ها خودکار بررسی می‌شوند. پس از بررسی موفق، «ثبت نهایی امن» سند را در یک تراکنش دیتابیس ثبت می‌کند. سرور دوباره دسترسی، موجودی، تاریخ انقضا و موجودی صندوق را بررسی می‌کند. شناسه یکتا مانع ثبت تکراری در صورت قطع اینترنت یا تکرار کلیک می‌شود. اگر ثبت ناموفق باشد، پیش‌نویس در دستگاه باقی می‌ماند.</div>
     </div>
 
     <div className="panel">
