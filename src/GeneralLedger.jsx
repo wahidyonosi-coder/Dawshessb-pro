@@ -3,6 +3,13 @@ import { BookOpen, RefreshCw, Search, CalendarDays } from 'lucide-react'
 import { supabase } from './supabase'
 
 const fmt = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))
+const shortVoucherNo = entry => {
+  const prefixes = { purchase:'PUR', purchase_return:'RET-PUR', sale:'SAL', sales_return:'RET-SAL', expense:'EXP', customer_payment:'RCPT', supplier_payment:'PAY', return_payment:'RET-PAY' }
+  if (!entry?.voucher_no?.startsWith('AUTO-')) return entry?.voucher_no || '—'
+  const prefix = prefixes[entry.source_type] || 'AUTO'
+  const shortId = String(entry.source_id || '').replace(/-/g,'').slice(0,8).toUpperCase()
+  return shortId ? `${prefix}-${shortId}` : entry.voucher_no.slice(0,16)
+}
 
 export default function GeneralLedger({orgId,branchId}) {
   const [accounts,setAccounts]=useState([])
@@ -30,7 +37,7 @@ export default function GeneralLedger({orgId,branchId}) {
     if(!orgId)return
     setLoading(true);setError('')
     let query=supabase.from('journal_entry_lines')
-      .select('id,line_no,description,debit,credit,journal_entries!inner(id,org_id,branch_id,voucher_no,voucher_date,description,currency,status)')
+      .select('id,line_no,description,debit,credit,journal_entries!inner(id,org_id,branch_id,voucher_no,source_type,source_id,voucher_date,description,currency,status)')
       .eq('journal_entries.org_id',orgId)
       .eq('journal_entries.status','posted')
       .order('line_no',{ascending:true})
@@ -68,7 +75,7 @@ export default function GeneralLedger({orgId,branchId}) {
   },{}),[rows])
   const visible=ledger.filter(r=>{
     const e=r.journal_entries||{}
-    return (e.voucher_no+' '+e.description+' '+(r.description||'')).toLowerCase().includes(search.trim().toLowerCase())
+    return (e.voucher_no+' '+shortVoucherNo(e)+' '+e.description+' '+(r.description||'')).toLowerCase().includes(search.trim().toLowerCase())
   })
   const selected=accounts.find(a=>a.id===accountId)
 
@@ -95,7 +102,7 @@ export default function GeneralLedger({orgId,branchId}) {
       <div className="table-wrap"><table>
         <thead><tr><th>تاریخ</th><th>شماره سند</th><th>حساب</th><th>شرح</th><th>قرضدار</th><th>طلبکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
         <tbody>{visible.map(r=><tr key={r.id}>
-          <td>{r.journal_entries?.voucher_date||'—'}</td><td><b>{r.journal_entries?.voucher_no||'—'}</b></td>
+          <td>{r.journal_entries?.voucher_date||'—'}</td><td><b title={r.journal_entries?.voucher_no||''}>{shortVoucherNo(r.journal_entries)}</b></td>
           <td>{accounts.find(a=>a.id===r.account_id)?.code} - {accounts.find(a=>a.id===r.account_id)?.name}</td><td>{r.description||r.journal_entries?.description||'—'}</td>
           <td>{fmt(r.debit)} {r.journal_entries?.currency}</td><td>{fmt(r.credit)} {r.journal_entries?.currency}</td>
           <td>{fmt(r.afnBalance)}</td><td>{fmt(r.usdBalance)}</td>
