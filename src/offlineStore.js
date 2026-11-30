@@ -107,3 +107,29 @@ export async function listOfflineSyncEvents(orgId,userId,limit=40){
   try{return await new Promise((resolve,reject)=>{const tx=db.transaction('sync_events','readonly');const req=tx.objectStore('sync_events').index('scope').getAll(orgId+':'+userId);req.onsuccess=()=>resolve((req.result||[]).sort((x,y)=>y.created_at.localeCompare(x.created_at)).slice(0,limit));req.onerror=()=>reject(req.error||new Error('تاریخچه خوانده نشد.'))})}
   finally{db.close()}
 }
+
+export async function restoreOfflineDraft(input){
+  if(!input?.org_id||!input?.user_id||!input?.sync_key)throw new Error('اطلاعات پیش‌نویس ابری ناقص است.')
+  const db=await openDb()
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite')
+      const store=tx.objectStore(STORE_NAME)
+      const req=store.index('scope').getAll(input.org_id+':'+input.user_id)
+      let restored=false
+      req.onsuccess=()=>{
+        const rows=req.result||[]
+        if(rows.some(row=>row.sync_key===input.sync_key))return
+        const draft={...input,id:crypto.randomUUID(),scope:input.org_id+':'+input.user_id,status:'waiting_for_internet_review'}
+        delete draft.review
+        delete draft.reviewed_at
+        store.add(draft)
+        restored=true
+      }
+      req.onerror=()=>reject(req.error||new Error('پیش‌نویس ابری خوانده نشد.'))
+      tx.oncomplete=()=>resolve(restored)
+      tx.onerror=()=>reject(tx.error||new Error('بازیابی پیش‌نویس انجام نشد.'))
+      tx.onabort=()=>reject(tx.error||new Error('بازیابی پیش‌نویس لغو شد.'))
+    })
+  }finally{db.close()}
+}
