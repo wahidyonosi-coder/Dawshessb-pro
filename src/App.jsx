@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
-  LogOut, Menu, Package, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
+  LogOut, Menu, Package, Pencil, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
@@ -780,7 +780,7 @@ export default function App() {
                         <td>{p.pharmacy_name || '—'}</td>
                         <td>{p.phone || '—'}</td>
                         <td>{money(p.opening_balance)}</td>
-                        <td><div className="table-actions"><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="danger small" onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
+                        <td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="outline small" style={{color:'#b91c1c',borderColor:'#fecaca'}} onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
                       </tr>
                     ))}
                   </tbody>
