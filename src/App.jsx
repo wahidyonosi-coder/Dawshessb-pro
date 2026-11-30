@@ -678,7 +678,6 @@ export default function App() {
       <div className="side-caption">منوی اصلی</div>
       <nav>
         <button className={'nav-link '+(page==='dashboard'?'active':'')} onClick={()=>{setPage('dashboard');setMobileNav(false);setSearch('')}}><LayoutDashboard size={19}/><span>داشبورد</span></button>
-        <button className={'nav-link '+(page==='settings'?'active':'')} onClick={()=>{setPage('settings');setMobileNav(false);setSearch('')}}><Settings size={19}/><span>تنظیمات سایت</span></button>
         {navGroups.map(group=>{
           const expanded=openNavGroup===group.id || group.items.some(item=>item.id===page)
           return <section key={group.id} className="nav-group" style={{marginTop:7}}>
@@ -690,6 +689,9 @@ export default function App() {
             </div>}
           </section>
         })}
+        <div style={{marginTop:14,paddingTop:10,borderTop:'1px solid rgba(255,255,255,.12)'}}>
+          <button className={'nav-link '+(page==='settings'?'active':'')} onClick={()=>{setPage('settings');setMobileNav(false);setSearch('')}}><Settings size={19}/><span>تنظیمات سایت</span></button>
+        </div>
       </nav>
       <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
     </aside>
