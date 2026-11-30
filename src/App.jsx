@@ -188,9 +188,30 @@ export default function App() {
   useEffect(()=>{
     let active=true
     if(!org?.id||!session?.user?.id){setSavedTransactionDraft(null);return}
-    loadTransactionFormDraft(org.id,session.user.id).then(draft=>{
-      if(active)setSavedTransactionDraft(draft)
-    }).catch(()=>{})
+    ;(async()=>{
+      let localDraft=null
+      try{localDraft=await loadTransactionFormDraft(org.id,session.user.id)}catch(e){}
+      let cloudDraft=null
+      if(navigator.onLine){
+        try{
+          const {data,error}=await supabase.rpc('get_offline_form_backup',{p_org_id:org.id})
+          if(error)throw error
+          cloudDraft=data?.payload?{...data.payload,updated_at:data.updated_at}:null
+        }catch(e){if(active&&localDraft)setTransactionDraftNotice('پیش‌نویس محلی موجود است؛ پشتیبان ابری فعلاً در دسترس نیست.')}
+      }
+      if(!active)return
+      const localTime=localDraft?.updated_at?new Date(localDraft.updated_at).getTime():0
+      const cloudTime=cloudDraft?.updated_at?new Date(cloudDraft.updated_at).getTime():0
+      const chosen=cloudTime>localTime?cloudDraft:localDraft||cloudDraft
+      if(chosen){
+        await saveTransactionFormDraft(chosen)
+        if(active)setSavedTransactionDraft(chosen)
+        if(navigator.onLine&&localTime>cloudTime){
+          const {error}=await supabase.rpc('save_offline_form_backup',{p_payload:chosen})
+          if(error)throw error
+        }
+      }else if(active)setSavedTransactionDraft(null)
+    })().catch(()=>{})
     return()=>{active=false}
   },[org?.id,session?.user?.id])
   useEffect(()=>{
@@ -199,9 +220,14 @@ export default function App() {
     const meaningful=Boolean(form.supplier_id||form.customer_id||form.invoice_no||lines.some(l=>l.product_id||Number(l.quantity)!==1||Number(l.unit_price)!==0||Number(l.discount)!==0||l.batch_number||l.expiry_date))
     if(!meaningful)return
     const timer=setTimeout(()=>{
-      saveTransactionFormDraft({org_id:org.id,user_id:session.user.id,kind:modal,form,lines,branch_id:branchId,warehouse_id:warehouseId})
-        .then(()=>setTransactionDraftNotice('پیش‌نویس این فورم خودکار ذخیره شد.'))
-        .catch(()=>setTransactionDraftNotice('ذخیرهٔ خودکار پیش‌نویس انجام نشد.'))
+      const draft={org_id:org.id,user_id:session.user.id,kind:modal,form,lines,branch_id:branchId,warehouse_id:warehouseId}
+      saveTransactionFormDraft(draft).then(async()=>{
+        if(navigator.onLine){
+          const {error}=await supabase.rpc('save_offline_form_backup',{p_payload:draft})
+          if(error)throw error
+          setTransactionDraftNotice('پیش‌نویس فورم در این دستگاه و فضای ابری ذخیره شد.')
+        }else setTransactionDraftNotice('پیش‌نویس فورم در همین دستگاه ذخیره شد؛ برای پشتیبان ابری اینترنت لازم است.')
+      }).catch(()=>setTransactionDraftNotice('پیش‌نویس در دستگاه ذخیره شد؛ همگام‌سازی ابری انجام نشد.'))
     },700)
     return()=>clearTimeout(timer)
   },[modal,purchaseForm,saleForm,lines,org?.id,session?.user?.id,branchId,warehouseId,savedTransactionDraft])
@@ -618,9 +644,14 @@ export default function App() {
   }
   async function discardSavedTransactionDraft(){
     if(!org?.id||!session?.user?.id)return
-    if(!window.confirm('پیش‌نویس نیمه‌کاره از این دستگاه حذف شود؟'))return
-    try{await deleteTransactionFormDraft(org.id,session.user.id);setSavedTransactionDraft(null);setTransactionDraftNotice('پیش‌نویس حذف شد.')}
-    catch(e){setError(errText(e))}
+    if(!window.confirm('پیش‌نویس نیمه‌کاره از فضای ابری و همه دستگاه‌ها حذف شود؟'))return
+    if(!navigator.onLine){setError('برای حذف پیش‌نویس از همه دستگاه‌ها، ابتدا اینترنت را وصل کنید.');return}
+    try{
+      const {error}=await supabase.rpc('delete_offline_form_backup',{p_org_id:org.id})
+      if(error)throw error
+      await deleteTransactionFormDraft(org.id,session.user.id)
+      setSavedTransactionDraft(null);setTransactionDraftNotice('پیش‌نویس از فضای ابری و این دستگاه حذف شد.')
+    }catch(e){setError(errText(e))}
   }
 
   async function saveTransaction(kind,e) {
@@ -720,7 +751,8 @@ export default function App() {
       const {data:posted,error:postError}=await supabase.from(table).update({status:'posted'}).eq('id',doc.id).eq('status','draft').select('id,status').single()
       if(postError)throw postError
       if(!posted || posted.status!=='posted') throw new Error('سند به حالت ثبت‌شده تغییر نکرد. موجودی تغییر نکرده است.')
-      try{await deleteTransactionFormDraft(org.id,session.user.id)}catch(draftCleanupError){console.warn('Saved form draft cleanup failed:',draftCleanupError)}
+      try{await deleteTransactionFormDraft(org.id,session.user.id)}catch(draftCleanupError){console.warn('Local form draft cleanup failed:',draftCleanupError)}
+      if(navigator.onLine){try{await supabase.rpc('delete_offline_form_backup',{p_org_id:org.id})}catch(cloudDraftCleanupError){console.warn('Cloud form draft cleanup failed:',cloudDraftCleanupError)}}
       setSavedTransactionDraft(null);setTransactionDraftNotice('')
       setNotice(isPurchase?'خریداری ثبت و به موجودی اضافه شد.':'فروش ثبت و از موجودی کسر شد.')
       setModal('');setLines([blankLine()]);await loadData()
