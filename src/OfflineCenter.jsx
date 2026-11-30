@@ -89,7 +89,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
   }
 
   async function reviewDraft(draft){
-    if(!online){setMessage('برای بررسی سرور، ابتدا اینترنت را وصل کنید.');return}
+    if(!navigator.onLine){setMessage('برای بررسی سرور، ابتدا اینترنت را وصل کنید.');return}
     if(!orgId||!userId||draft.org_id!==orgId||draft.user_id!==userId){setMessage('این پیش‌نویس با حساب فعلی مطابقت ندارد.');return}
     setReviewingId(draft.id);setMessage('')
     const issues=[]
