@@ -33,7 +33,21 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
 
   const readDrafts=useCallback(async()=>{
     if(!orgId||!userId){setDrafts([]);return}
-    try{const [rows,events]=await Promise.all([listOfflineDrafts(orgId,userId),listOfflineSyncEvents(orgId,userId)]);setDrafts(rows);setHistory(events)}
+    try{
+      const [rows,events,cloudResult]=await Promise.all([
+        listOfflineDrafts(orgId,userId),
+        listOfflineSyncEvents(orgId,userId),
+        supabase.rpc('list_offline_sync_history',{p_org_id:orgId,p_limit:40})
+      ])
+      setDrafts(rows)
+      const cloudEvents=(cloudResult.error?[]:(cloudResult.data||[])).map(r=>({
+        id:'cloud-'+r.id,created_at:r.created_at,kind:r.document_type,action:'post',
+        result:r.status==='completed'||r.status==='posted'?'success':'failed',
+        message:(r.status==='completed'||r.status==='posted'?'ثبت‌شده در سرور · ':'وضعیت سرور: '+r.status+' · ')+(r.invoice_no?'شماره سند: '+r.invoice_no:'')
+      }))
+      const merged=[...events,...cloudEvents].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,40)
+      setHistory(merged)
+    }
     catch(e){setMessage(e.message||'خواندن پیش‌نویس‌های محلی ممکن نشد.')}
   },[orgId,userId])
 
