@@ -1,6 +1,6 @@
 const DB_NAME='dawahisab-offline-v1'
 const STORE_NAME='drafts'
-const DB_VERSION=2
+const DB_VERSION=3
 
 function openDb(){
   return new Promise((resolve,reject)=>{
@@ -9,6 +9,7 @@ function openDb(){
     request.onupgradeneeded=()=>{
       const db=request.result
       if(!db.objectStoreNames.contains('sync_events')){const events=db.createObjectStore('sync_events',{keyPath:'id'});events.createIndex('scope','scope',{unique:false});events.createIndex('created_at','created_at',{unique:false})}
+      if(!db.objectStoreNames.contains('transaction_form_drafts'))db.createObjectStore('transaction_form_drafts',{keyPath:'scope'})
       if(!db.objectStoreNames.contains(STORE_NAME)){
         const store=db.createObjectStore(STORE_NAME,{keyPath:'id'})
         store.createIndex('scope','scope',{unique:false})
@@ -132,4 +133,37 @@ export async function restoreOfflineDraft(input){
       tx.onabort=()=>reject(tx.error||new Error('بازیابی پیش‌نویس لغو شد.'))
     })
   }finally{db.close()}
+}
+
+export async function saveTransactionFormDraft(input){
+  if(!input?.org_id||!input?.user_id||!['purchase','sale'].includes(input.kind))return
+  const db=await openDb()
+  const scope=input.org_id+':'+input.user_id
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('transaction_form_drafts','readwrite')
+    tx.objectStore('transaction_form_drafts').put({...input,scope,updated_at:new Date().toISOString()})
+    tx.oncomplete=resolve
+    tx.onerror=()=>reject(tx.error||new Error('ذخیرهٔ خودکار پیش‌نویس ناموفق بود.'))
+    tx.onabort=()=>reject(tx.error||new Error('ذخیرهٔ خودکار پیش‌نویس لغو شد.'))
+  })}finally{db.close()}
+}
+export async function loadTransactionFormDraft(orgId,userId){
+  if(!orgId||!userId)return null
+  const db=await openDb()
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('transaction_form_drafts','readonly')
+    const req=tx.objectStore('transaction_form_drafts').get(orgId+':'+userId)
+    req.onsuccess=()=>resolve(req.result||null)
+    req.onerror=()=>reject(req.error||new Error('پیش‌نویس نیمه‌کاره خوانده نشد.'))
+  })}finally{db.close()}
+}
+export async function deleteTransactionFormDraft(orgId,userId){
+  if(!orgId||!userId)return
+  const db=await openDb()
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('transaction_form_drafts','readwrite')
+    tx.objectStore('transaction_form_drafts').delete(orgId+':'+userId)
+    tx.oncomplete=resolve
+    tx.onerror=()=>reject(tx.error||new Error('حذف پیش‌نویس ناموفق بود.'))
+  })}finally{db.close()}
 }
