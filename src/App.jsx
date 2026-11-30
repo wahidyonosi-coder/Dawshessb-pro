@@ -113,6 +113,9 @@ export default function App() {
   const [supplierPayments,setSupplierPayments]=useState([])
   const [customerBills,setCustomerBills]=useState([])
   const [customerPayments,setCustomerPayments]=useState([])
+  const [previousBalance,setPreviousBalance]=useState(0)
+  const [previousBalanceLoading,setPreviousBalanceLoading]=useState(false)
+  const previousBalanceRequestRef=useRef(0)
   const [expenses,setExpenses]=useState([])
   const [selectedExpense,setSelectedExpense]=useState(null)
   const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
@@ -185,13 +188,18 @@ export default function App() {
   },[session?.user?.id])
   useEffect(()=>{ if(session?.user && mfaReady && mfaMode==='verified') loadWorkspace() },[session?.user?.id,mfaReady,mfaMode,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
+  useEffect(()=>{
+    if(modal==='purchase'&&purchaseForm.supplier_id) refreshPreviousBalance('purchase',purchaseForm.supplier_id,purchaseForm.currency)
+    else if(modal==='sale'&&saleForm.customer_id) refreshPreviousBalance('sale',saleForm.customer_id,saleForm.currency)
+    else {previousBalanceRequestRef.current+=1;setPreviousBalance(0);setPreviousBalanceLoading(false)}
+  },[modal,purchaseForm.supplier_id,purchaseForm.currency,saleForm.customer_id,saleForm.currency,org?.id])
 
   function clearWorkspaceState() {
     setProfile(null);setOrg(null);setBranches([]);setBranchId('')
     setWarehouses([]);setWarehouseId('')
     setProducts([]);setParties([]);setStock([])
     setPurchases([]);setSales([]);setSupplierBills([]);setSupplierPayments([])
-    setCustomerBills([]);setCustomerPayments([]);setExpenses([])
+    setCustomerBills([]);setCustomerPayments([]);setExpenses([]);setPreviousBalance(0)
     setSelectedExpense(null)
     setStats({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
     setPage('dashboard');setMobileNav(false);setSearch('');setModal('')
@@ -361,8 +369,8 @@ export default function App() {
       supabase.from('parties').select('id,name,party_type,phone,address,contact_person,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
       wh ? supabase.from('current_stock').select('org_id,branch_id,warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br).eq('warehouse_id',wh) : Promise.resolve({data:[],error:null}),
       supabase.from('current_stock').select('warehouse_id,product_id,quantity').eq('org_id',orgId).eq('branch_id',br),
-      supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
-      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
+      supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,previous_balance,currency,status,supplier_id').eq('org_id',orgId).eq('branch_id',br).order('purchase_date',{ascending:false}).limit(8),
+      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,previous_balance,currency,status,customer_id').eq('org_id',orgId).eq('branch_id',br).order('sale_date',{ascending:false}).limit(8),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','supplier').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
       supabase.from('supplier_payments').select('id,supplier_id,purchase_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','customer').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
@@ -518,6 +526,16 @@ export default function App() {
     } catch(err){setError('پرداخت ثبت نشد: '+errText(err))}
     setSaving(false)
   }
+  async function refreshPreviousBalance(kind,partyId,currency){
+    const requestId=++previousBalanceRequestRef.current
+    if(!org?.id||!partyId){setPreviousBalance(0);setPreviousBalanceLoading(false);return}
+    setPreviousBalanceLoading(true)
+    const {data,error}=await supabase.from('party_invoice_balances').select('remaining_amount').eq('org_id',org.id).eq('party_id',partyId).eq('party_role',kind==='purchase'?'supplier':'customer').eq('currency',currency||'AFN').gt('remaining_amount',0)
+    if(requestId!==previousBalanceRequestRef.current)return
+    if(error){setPreviousBalance(0);setError('باقی‌داری قبلی بارگذاری نشد: '+error.message)}
+    else setPreviousBalance((data||[]).reduce((sum,row)=>sum+Number(row.remaining_amount||0),0))
+    setPreviousBalanceLoading(false)
+  }
   function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
   function resetTransaction(kind){setLines([blankLine()]);setProductPickerSearch('');if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal(kind)}
   async function addQuickProduct(e) {
@@ -547,6 +565,13 @@ export default function App() {
       if(form.payment_type!=='cash'&&!(isPurchase?form.supplier_id:form.customer_id))throw new Error(isPurchase?'برای خرید نسیه یا قسمی، فروشنده را انتخاب کنید تا بدهی او ثبت شود.':'برای فروش نسیه یا قسمی، مشتری را انتخاب کنید تا بدهی او ثبت شود.')
       if(!Number.isFinite(paid)||paid<0||paid>total)throw new Error('مبلغ پرداخت‌شده درست نیست.')
       if(form.payment_type==='partial'&&(paid<=0||paid>=total))throw new Error('در پرداخت قسمی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مجموع بل باشد.')
+      const selectedPartyId=form[isPurchase?'supplier_id':'customer_id']
+      let previousBalanceAmount=0
+      if(selectedPartyId){
+        const {data:priorRows,error:priorError}=await supabase.from('party_invoice_balances').select('remaining_amount').eq('org_id',org.id).eq('party_id',selectedPartyId).eq('party_role',isPurchase?'supplier':'customer').eq('currency',form.currency).gt('remaining_amount',0)
+        if(priorError)throw new Error('باقی‌داری قبلی بارگذاری نشد: '+priorError.message)
+        previousBalanceAmount=(priorRows||[]).reduce((sum,row)=>sum+Number(row.remaining_amount||0),0)
+      }
       const table=isPurchase?'purchases':'sales'
       const {data:nextInvoiceNo,error:numberError}=await supabase.rpc('next_document_number',{
         p_branch_id:branchId,
@@ -557,7 +582,7 @@ export default function App() {
         org_id:org.id,branch_id:branchId,warehouse_id:warehouseId,
         [isPurchase?'supplier_id':'customer_id']:form[isPurchase?'supplier_id':'customer_id']||null,
         invoice_no:nextInvoiceNo,
-        currency:form.currency,exchange_rate:Number(form.exchange_rate||1),total,paid,payment_method:form.payment_method||'cash',
+        currency:form.currency,exchange_rate:Number(form.exchange_rate||1),total,paid,previous_balance:previousBalanceAmount,payment_method:form.payment_method||'cash',
         [isPurchase?'purchase_date':'sale_date']:form[isPurchase?'purchase_date':'sale_date'],
         status:'draft'
       }
@@ -867,7 +892,7 @@ export default function App() {
         <button type="button" className="remove-line icon-btn" onClick={()=>setLines(lines.length>1?lines.filter((_,n)=>n!==i):[blankLine()])}><X size={17}/></button>
       </div>)}</div>
       <div className="quick-add"><button type="button" className="text-btn" onClick={()=>{setProductForm({...productForm,name:'',purchase_price:'0',sale_price:'0'});setQuickProduct(true)}}><Plus size={15}/> جنس در فهرست نیست؟ افزودن سریع جنس جدید</button></div>
-      <div className="transaction-total"><span>مجموع سند</span><strong>{money(lineTotal,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>{<div className="transaction-total"><span>مبلغ پرداختی</span><strong>{money((modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='cash'?lineTotal:(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='credit'?0:Number((modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount)||0),modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong><span>باقی‌مانده نسیه</span><strong>{money(Math.max(0,lineTotal-((modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='cash'?lineTotal:(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='credit'?0:Number((modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount)||0))),modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>}
+      <div className="transaction-total"><span>مجموع بل جدید</span><strong>{money(lineTotal,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong><span>باقی‌داری قبلی</span><strong>{previousBalanceLoading?'در حال بررسی...':money(previousBalance,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong><span>مجموع قابل پرداخت</span><strong>{money(lineTotal+previousBalance,modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>{<div className="transaction-total"><span>پرداخت این بل</span><strong>{money((modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='cash'?lineTotal:(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='credit'?0:Number((modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount)||0),modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong><span>باقی‌داری مجموع حساب</span><strong>{money(Math.max(0,lineTotal+previousBalance-((modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='cash'?lineTotal:(modal==='purchase'?purchaseForm.payment_type:saleForm.payment_type)==='credit'?0:Number((modal==='purchase'?purchaseForm.paid_amount:saleForm.paid_amount)||0))),modal==='purchase'?purchaseForm.currency:saleForm.currency)}</strong></div>}
       <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت سند...':modal==='purchase'?'ثبت خرید و افزایش موجودی':'ثبت فروش و کاهش موجودی'}</button></div>
     </form></Modal>}
     {quickProduct&&<Modal title="افزودن سریع جنس جدید" onClose={()=>setQuickProduct(false)}><form className="form-grid" onSubmit={addQuickProduct}><Field label="نام جنس *"><input required value={productForm.name} onChange={e=>setProductForm({...productForm,name:e.target.value})}/></Field><Field label="نام جنریک"><input value={productForm.generic_name} onChange={e=>setProductForm({...productForm,generic_name:e.target.value})}/></Field><Field label="دوز"><input value={productForm.strength} onChange={e=>setProductForm({...productForm,strength:e.target.value})}/></Field><Field label="شکل دوا"><select value={productForm.dosage_form} onChange={e=>setProductForm({...productForm,dosage_form:e.target.value})}>{['قرص','کپسول','شربت','سسپنشن','قطره','کریم','پماد','ویال','امپول','سیروم','سایر'].map(x=><option>{x}</option>)}</select></Field><Field label="قیمت خرید"><input type="number" min="0" value={productForm.purchase_price} onChange={e=>setProductForm({...productForm,purchase_price:e.target.value})}/></Field><Field label="قیمت فروش"><input type="number" min="0" value={productForm.sale_price} onChange={e=>setProductForm({...productForm,sale_price:e.target.value})}/></Field><div className="form-actions"><button type="button" className="outline" onClick={()=>setQuickProduct(false)}>انصراف</button><button className="primary" disabled={saving}>ثبت و برگشت به سند</button></div></form></Modal>}
