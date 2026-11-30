@@ -221,7 +221,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     </div>
 
     <div className="panel">
-      <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین"</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
+      <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
       <div className="feature-list">
         <div className="feature-row"><ShieldCheck size={19}/><div><b>بازشدن پوستهٔ برنامه</b><small>فایل‌های اصلی برنامه پس از اولین بازدید در مرورگر ذخیره می‌شوند.</small></div><span className="status active-status">فعال</span></div>
         <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس تا زمان ثبت نهایی روی همین دستگاه می‌ماند؛ پس از ثبت امن، سند در سرور ذخیره می‌شود.</small></div><span className="status active-status">فعال</span></div>
