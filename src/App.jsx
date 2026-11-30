@@ -126,7 +126,7 @@ export default function App() {
   const [modal,setModal]=useState('')
   const [saving,setSaving]=useState(false)
   const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
-  const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
+  const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:'',opening_balance:'0'})
   const [editingPartyId,setEditingPartyId]=useState(null)
   const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
   const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
@@ -436,17 +436,19 @@ export default function App() {
   async function saveParty(e) {
     e.preventDefault();if(saving||!partyForm.name.trim())return
     setSaving(true);setError('')
-    const payload={name:partyForm.name.trim(),party_type:partyForm.party_type,phone:partyForm.phone.trim()||null,address:partyForm.address.trim()||null,pharmacy_name:partyForm.pharmacy_name.trim()||null,contact_person:partyForm.contact_person.trim()||null}
+    const openingBalance=Number(partyForm.opening_balance||0)
+    if(!Number.isFinite(openingBalance)||openingBalance<0){setError('بلانس افتتاحیه باید صفر یا بیشتر باشد.');setSaving(false);return}
+    const payload={name:partyForm.name.trim(),party_type:partyForm.party_type,phone:partyForm.phone.trim()||null,address:partyForm.address.trim()||null,pharmacy_name:partyForm.pharmacy_name.trim()||null,contact_person:partyForm.contact_person.trim()||null,opening_balance:openingBalance}
     const result=editingPartyId
       ? await supabase.from('parties').update(payload).eq('id',editingPartyId).eq('org_id',org.id).select('id').single()
-      : await supabase.from('parties').insert({...payload,org_id:org.id,branch_id:branchId,opening_balance:0}).select('id').single()
+      : await supabase.from('parties').insert({...payload,org_id:org.id,branch_id:branchId}).select('id').single()
     if(result.error)setError(errText(result.error))
-    else{setNotice(editingPartyId?'معلومات طرف حساب اصلاح شد.':'طرف حساب ثبت شد.');setModal('');setEditingPartyId(null);setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
+    else{setNotice(editingPartyId?'معلومات طرف حساب اصلاح شد.':'طرف حساب ثبت شد.');setModal('');setEditingPartyId(null);setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:'',opening_balance:'0'});await loadData()}
     setSaving(false)
   }
   function editParty(p){
     setEditingPartyId(p.id)
-    setPartyForm({name:p.name||'',party_type:p.party_type||'customer',phone:p.phone||'',address:p.address||'',pharmacy_name:p.pharmacy_name||'',contact_person:p.contact_person||''})
+    setPartyForm({name:p.name||'',party_type:p.party_type||'customer',phone:p.phone||'',address:p.address||'',pharmacy_name:p.pharmacy_name||'',contact_person:p.contact_person||'',opening_balance:String(p.opening_balance??0)})
     setError('');setModal('party')
   }
   async function deleteParty(p){
@@ -924,6 +926,7 @@ export default function App() {
       <Field label="شماره تماس"><input value={partyForm.phone} onChange={e=>setPartyForm({...partyForm,phone:e.target.value})}/></Field>
       <Field label="شخص رابط"><input value={partyForm.contact_person} onChange={e=>setPartyForm({...partyForm,contact_person:e.target.value})}/></Field>
       <Field label="آدرس"><input value={partyForm.address} onChange={e=>setPartyForm({...partyForm,address:e.target.value})}/></Field>
+      <Field label="بلانس افتتاحیه (افغانی)"><input type="number" min="0" step="0.01" inputMode="decimal" value={partyForm.opening_balance} onChange={e=>setPartyForm({...partyForm,opening_balance:e.target.value})} placeholder="0"/></Field>
       <div className="form-actions"><button type="button" className="outline" onClick={()=>{setModal('');setEditingPartyId(null)}}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ذخیره...':editingPartyId?'ذخیره اصلاحات':'ثبت طرف حساب'}</button></div>
     </form></Modal>}
     {(modal==='purchase'||modal==='sale')&&<Modal title={modal==='purchase'?'ثبت خریداری جدید':'ثبت فروش جدید'} onClose={()=>setModal('')} wide><form onSubmit={e=>saveTransaction(modal,e)}>
