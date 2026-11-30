@@ -425,6 +425,15 @@ export default function App() {
   const customerReceiptRemaining=Math.max(0,Number(selectedCustomerBill?.remaining_amount||0)-Number(customerReceiptForm.amount||0))
   const customerReceiptCurrency=selectedCustomerBill?.currency||'AFN'
 
+  function printProducts() {
+    const escPrint = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+    const rows = filteredProducts.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+escPrint(p.name)+'</td><td>'+escPrint([p.strength,p.dosage_form].filter(Boolean).join(' · ')||'—')+'</td><td>'+escPrint(p.main_unit||'بسته')+'</td><td>'+escPrint(money(p.purchase_price))+'</td><td>'+escPrint(money(p.sale_price))+'</td><td>فعال</td></tr>').join('')
+    const w=window.open('','_blank')
+    if(!w){setError('اجازه بازشدن پنجره چاپ را بدهید و دوباره کوشش کنید.');return}
+    const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>فهرست اجناس</title><style>@page{size:A4 portrait;margin:12mm}body{font-family:Arial,sans-serif;color:#172033}h2{text-align:center;margin:0 0 8px}.meta{text-align:center;color:#555;margin-bottom:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #aab2bf;padding:7px;text-align:right;font-size:11px}th{background:#eef2f7}tfoot td{font-weight:bold}</style></head><body><h2>فهرست اجناس دواخانه</h2><div class="meta">تاریخ چاپ: '+escPrint(new Date().toLocaleDateString('en-GB'))+' · تعداد اجناس: '+filteredProducts.length+'</div><table><thead><tr><th>شماره</th><th>نام جنس</th><th>دوز و شکل</th><th>واحد اصلی</th><th>قیمت خرید</th><th>قیمت فروش</th><th>وضعیت</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=function(){window.print()}<\\/script></body></html>'
+    w.document.write(html);w.document.close()
+  }
+
   async function saveProduct(e) {    e.preventDefault(); if(saving||!productForm.name.trim())return
     setSaving(true);setError('')
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
@@ -711,9 +720,14 @@ export default function App() {
                   placeholder="جستجوی نام جنس، جنریک یا شرکت..."
                 />
               </div>
-              <button className="primary" onClick={() => setModal('product')}>
-                <Plus size={18} /> افزودن جنس
-              </button>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                <button type="button" className="outline" onClick={printProducts}>
+                  <Printer size={18} /> چاپ فهرست
+                </button>
+                <button className="primary" onClick={() => setModal('product')}>
+                  <Plus size={18} /> افزودن جنس
+                </button>
+              </div>
             </div>
             <div className="panel">
               <div className="panel-head">
