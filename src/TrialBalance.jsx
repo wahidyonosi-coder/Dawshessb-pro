@@ -9,12 +9,17 @@ export default function TrialBalance({orgId,branchId}) {
   const [toDate,setToDate]=useState('')
   const [currency,setCurrency]=useState('ALL')
   const [rows,setRows]=useState([])
+  const [baseAccounts,setBaseAccounts]=useState([])
   const [loading,setLoading]=useState(false)
   const [error,setError]=useState('')
 
   async function load(){
     if(!orgId)return
     setLoading(true);setError('')
+    const accountsRequest=supabase.from('chart_of_accounts')
+      .select('id,code,name,is_active')
+      .eq('org_id',orgId)
+      .order('code')
     let query=supabase.from('journal_entry_lines')
       .select('id,account_id,debit,credit,chart_of_accounts!inner(id,code,name),journal_entries!inner(id,org_id,branch_id,voucher_date,currency,status)')
       .eq('journal_entries.org_id',orgId)
@@ -24,16 +29,20 @@ export default function TrialBalance({orgId,branchId}) {
     if(fromDate)query=query.gte('journal_entries.voucher_date',fromDate)
     if(toDate)query=query.lte('journal_entries.voucher_date',toDate)
     if(currency!=='ALL')query=query.eq('journal_entries.currency',currency)
-    const {data,error}=await query
-    if(error){setError(error.message);setRows([])}
-    else setRows(data||[])
+    const [{data:accountData,error:accountError},{data,error}]=await Promise.all([accountsRequest,query])
+    if(accountError||error){setError(accountError?.message||error?.message||'خطا در بارگذاری اطلاعات');setRows([]);setBaseAccounts([])}
+    else {setBaseAccounts(accountData||[]);setRows(data||[])}
     setLoading(false)
   }
 
   useEffect(()=>{load()},[orgId,branchId,fromDate,toDate,currency])
 
   const accounts=useMemo(()=>{
+    const currencies=currency==='ALL'?['AFN','USD']:[currency]
     const map=new Map()
+    for(const a of baseAccounts){
+      for(const cur of currencies)map.set(a.id+'|'+cur,{id:a.id,code:a.code,name:a.name,currency:cur,debit:0,credit:0})
+    }
     for(const row of rows){
       const a=row.chart_of_accounts
       if(!a)continue
@@ -48,7 +57,7 @@ export default function TrialBalance({orgId,branchId}) {
       const net=a.debit-a.credit
       return {...a,balanceDebit:Math.max(net,0),balanceCredit:Math.max(-net,0)}
     }).sort((a,b)=>String(a.code).localeCompare(String(b.code))||a.currency.localeCompare(b.currency))
-  },[rows])
+  },[rows,baseAccounts,currency])
 
   const totals=useMemo(()=>accounts.reduce((s,a)=>{
     const c=a.currency
@@ -61,7 +70,7 @@ export default function TrialBalance({orgId,branchId}) {
   return <div className="stack">
     <section className="panel">
       <div className="panel-head">
-        <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>خلاصهٔ قرضدار و طلبکار هر حساب بر بنیاد اسناد ثبت نهایی‌شده</p></div>
+        <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>فهرست همه حساب‌ها با گردش و بیلانس اسناد ثبت نهایی‌شده</p></div>
         <button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
       </div>
       <div className="form-grid three">
@@ -77,7 +86,7 @@ export default function TrialBalance({orgId,branchId}) {
           <td>{fmt(a.debit)}</td><td>{fmt(a.credit)}</td><td>{fmt(a.balanceDebit)}</td><td>{fmt(a.balanceCredit)}</td>
         </tr>)}</tbody>
       </table>
-      {!loading&&!accounts.length&&<div className="empty"><CalendarDays size={25}/><span>در این بازه، سند ثبت نهایی‌شده پیدا نشد.</span></div>}
+      {!loading&&!accounts.length&&<div className="empty"><CalendarDays size={25}/><span>حسابی برای نمایش پیدا نشد.</span></div>}
       {loading&&<div className="empty">در حال محاسبهٔ تراز آزمایشی...</div>}</div>
       {Object.entries(totals).map(([cur,t])=><div className="financial-grid" key={cur}>
         <div><span>جمع قرضدار ({cur})</span><strong>{fmt(t.debit)}</strong></div>
@@ -85,7 +94,7 @@ export default function TrialBalance({orgId,branchId}) {
         <div><span>بیلانس قرضدار ({cur})</span><strong>{fmt(t.balanceDebit)}</strong></div>
         <div><span>بیلانس طلبکار ({cur})</span><strong>{fmt(t.balanceCredit)}</strong></div>
       </div>)}
-      <p className="muted" style={{fontSize:12}}>اسناد پیش‌نویس شامل محاسبه نیستند. افغانی و دالر جداگانه محاسبه می‌شوند؛ این گزارش هیچ سند یا حسابی را تغییر نمی‌دهد.</p>
+      <p className="muted" style={{fontSize:12}}>تمام حساب‌های کدینگ نمایش داده می‌شوند؛ حساب‌های بدون گردش بیلانس صفر دارند. اسناد پیش‌نویس شامل محاسبه نیستند و افغانی و دالر جداگانه محاسبه می‌شوند.</p>
     </section>
   </div>
 }
