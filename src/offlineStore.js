@@ -1,0 +1,75 @@
+const DB_NAME='dawahisab-offline-v1'
+const STORE_NAME='drafts'
+const DB_VERSION=1
+
+function openDb(){
+  return new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){reject(new Error('حافظهٔ آفلاین در این مرورگر پشتیبانی نمی‌شود.'));return}
+    const request=indexedDB.open(DB_NAME,DB_VERSION)
+    request.onupgradeneeded=()=>{
+      const db=request.result
+      if(!db.objectStoreNames.contains(STORE_NAME)){
+        const store=db.createObjectStore(STORE_NAME,{keyPath:'id'})
+        store.createIndex('scope','scope',{unique:false})
+        store.createIndex('created_at','created_at',{unique:false})
+      }
+    }
+    request.onsuccess=()=>resolve(request.result)
+    request.onerror=()=>reject(request.error||new Error('حافظهٔ آفلاین باز نشد.'))
+  })
+}
+
+export async function saveOfflineDraft(input){
+  const db=await openDb()
+  const draft={
+    ...input,
+    id:crypto.randomUUID(),
+    scope:input.org_id+':'+input.user_id,
+    created_at:new Date().toISOString(),
+    status:'waiting_for_internet_review',
+    sync_key:crypto.randomUUID()
+  }
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite')
+      tx.objectStore(STORE_NAME).add(draft)
+      tx.oncomplete=resolve
+      tx.onerror=()=>reject(tx.error||new Error('پیش‌نویس ذخیره نشد.'))
+      tx.onabort=()=>reject(tx.error||new Error('ذخیرهٔ پیش‌نویس لغو شد.'))
+    })
+    return draft
+  }finally{db.close()}
+}
+
+export async function listOfflineDrafts(orgId,userId){
+  if(!orgId||!userId)return []
+  const db=await openDb()
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readonly')
+      const request=tx.objectStore(STORE_NAME).index('scope').getAll(orgId+':'+userId)
+      request.onsuccess=()=>resolve((request.result||[]).sort((a,b)=>b.created_at.localeCompare(a.created_at)))
+      request.onerror=()=>reject(request.error||new Error('پیش‌نویس‌ها خوانده نشدند.'))
+    })
+  }finally{db.close()}
+}
+
+export async function deleteOfflineDraft(id,orgId,userId){
+  const db=await openDb()
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite')
+      const store=tx.objectStore(STORE_NAME)
+      const request=store.get(id)
+      request.onsuccess=()=>{
+        const row=request.result
+        if(!row||row.org_id!==orgId||row.user_id!==userId){tx.abort();return}
+        store.delete(id)
+      }
+      request.onerror=()=>reject(request.error||new Error('پیش‌نویس پیدا نشد.'))
+      tx.oncomplete=resolve
+      tx.onerror=()=>reject(tx.error||new Error('پیش‌نویس حذف نشد.'))
+      tx.onabort=()=>reject(tx.error||new Error('اجازهٔ حذف این پیش‌نویس وجود ندارد.'))
+    })
+  }finally{db.close()}
+}
