@@ -129,20 +129,30 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     if(draft.org_id!==orgId||draft.user_id!==userId){setMessage('این پیش‌نویس با حساب فعلی مطابقت ندارد.');return}
     if(!window.confirm('این پیش‌نویس به بیل قطعی تبدیل شود؟ موجودی و صندوق مطابق روش پرداخت تغییر می‌کند.'))return
     setSyncingId(draft.id);setMessage('')
+    let posted=null
     try{
-      const {data,error}=await supabase.rpc('post_offline_document',{
-        p_sync_key:draft.sync_key,
-        p_payload:draft
-      })
+      const {data,error}=await supabase.rpc('post_offline_document',{p_sync_key:draft.sync_key,p_payload:draft})
       if(error)throw error
-      if(!data?.success||!data?.document_id)throw new Error('سرور نتیجهٔ قطعی ثبت را برنگرداند؛ پیش‌نویس حذف نشد.')
+      if(!data?.success||!data?.document_id)throw new Error('سرور نتیجهٔ قطعی ثبت را برنگرداند.')
+      posted=data
+    }catch(e){
+      setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'اگر ارتباط قطع شده، دوباره با همین پیش‌نویس تلاش کنید.'))
+      setSyncingId('')
+      return
+    }
+    try{
       await deleteOfflineDraft(draft.id,orgId,userId)
       await readDrafts()
-      setMessage((data.duplicate?'این بیل قبلاً ثبت شده بود و تکراری ثبت نشد. ':'بیل با موفقیت ثبت شد. ')+'شماره سند: '+data.invoice_no)
-      if(onSynced)await onSynced()
     }catch(e){
-      setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'در صورت قطع ارتباط، دوباره با همین پیش‌نویس تلاش کنید.'))
-    }finally{setSyncingId('')}
+      setMessage('بیل در سرور ثبت شده است، اما حذف نسخهٔ محلی انجام نشد. دوباره «ثبت نهایی امن» را بزنید؛ شناسه یکتا مانع ثبت تکراری می‌شود. شماره سند: '+posted.invoice_no)
+      setSyncingId('')
+      return
+    }
+    setMessage((posted.duplicate?'این بیل قبلاً ثبت شده بود و تکراری ثبت نشد. ':'بیل با موفقیت ثبت شد. ')+'شماره سند: '+posted.invoice_no)
+    if(onSynced){
+      try{await onSynced()}catch{setMessage('بیل با موفقیت ثبت شد؛ برای تازه‌شدن گزارش‌ها صفحه را تازه کنید. شماره سند: '+posted.invoice_no)}
+    }
+    setSyncingId('')
   }
 
   async function removeDraft(id){
