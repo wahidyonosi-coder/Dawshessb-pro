@@ -35,7 +35,7 @@ export default function Cashbox({orgId,branchId}) {
  useEffect(()=>{load()},[load])
  const ledger=useMemo(()=>{
   const a=[]
-  data.entries.forEach(x=>a.push({id:'manual-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN',manualId:x.id}))
+  data.entries.filter(x=>!['دریافت اولیه فروش','پرداخت اولیه خرید'].includes(x.category)).forEach(x=>a.push({id:'manual-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN',manualId:x.id}))
   const customerPaidBySale=new Map()
   data.customerPayments.forEach(x=>{if(x.sale_id)customerPaidBySale.set(x.sale_id,(customerPaidBySale.get(x.sale_id)||0)+Number(x.amount||0))})
   data.sales.forEach(x=>{const initialPaid=Math.max(0,Number(x.paid||0)-(customerPaidBySale.get(x.id)||0));if(initialPaid>0)a.push({id:'sale-'+x.id,date:dateOf(x.sale_date),type:'in',label:'پرداخت اولیه بل فروش',details:'بل فروش '+(x.invoice_no||''),amount:initialPaid,currency:x.currency||'AFN'})})
