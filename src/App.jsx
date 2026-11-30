@@ -17,7 +17,7 @@ import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
 import OfflineCenter from './OfflineCenter'
-import { saveOfflineDraft } from './offlineStore'
+import { saveOfflineDraft, saveTransactionFormDraft, loadTransactionFormDraft, deleteTransactionFormDraft } from './offlineStore'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -125,6 +125,8 @@ export default function App() {
   const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
   const blankLine=()=>({product_id:'',quantity:'1',unit_price:'0',discount:'0',batch_number:'',expiry_date:''})
   const [lines,setLines]=useState([blankLine()])
+  const [savedTransactionDraft,setSavedTransactionDraft]=useState(null)
+  const [transactionDraftNotice,setTransactionDraftNotice]=useState('')
   const [quickProduct,setQuickProduct]=useState(false)
   const [productPickerSearch,setProductPickerSearch]=useState('')
 
@@ -182,6 +184,28 @@ export default function App() {
   },[session?.user?.id])
   useEffect(()=>{ if(session?.user && mfaReady && mfaMode==='verified') loadWorkspace() },[session?.user?.id,mfaReady,mfaMode,branchId,warehouseId])
   useEffect(()=>{ if(notice){const t=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(t)} },[notice])
+
+  useEffect(()=>{
+    let active=true
+    if(!org?.id||!session?.user?.id){setSavedTransactionDraft(null);return}
+    loadTransactionFormDraft(org.id,session.user.id).then(draft=>{
+      if(active)setSavedTransactionDraft(draft)
+    }).catch(()=>{})
+    return()=>{active=false}
+  },[org?.id,session?.user?.id])
+  useEffect(()=>{
+    if(!['purchase','sale'].includes(modal)||!org?.id||!session?.user?.id)return
+    const form=modal==='purchase'?purchaseForm:saleForm
+    const meaningful=Boolean(form.supplier_id||form.customer_id||form.invoice_no||lines.some(l=>l.product_id||Number(l.quantity)!==1||Number(l.unit_price)!==0||Number(l.discount)!==0||l.batch_number||l.expiry_date))
+    if(!meaningful)return
+    const timer=setTimeout(()=>{
+      saveTransactionFormDraft({org_id:org.id,user_id:session.user.id,kind:modal,form,lines,branch_id:branchId,warehouse_id:warehouseId})
+        .then(()=>setTransactionDraftNotice('پیش‌نویس این فورم خودکار ذخیره شد.'))
+        .catch(()=>setTransactionDraftNotice('ذخیرهٔ خودکار پیش‌نویس انجام نشد.'))
+    },700)
+    return()=>clearTimeout(timer)
+  },[modal,purchaseForm,saleForm,lines,org?.id,session?.user?.id,branchId,warehouseId])
+
   useEffect(()=>{
     if(modal==='purchase'&&purchaseForm.supplier_id) refreshPreviousBalance('purchase',purchaseForm.supplier_id,purchaseForm.currency)
     else if(modal==='sale'&&saleForm.customer_id) refreshPreviousBalance('sale',saleForm.customer_id,saleForm.currency)
@@ -582,6 +606,23 @@ export default function App() {
     setSaving(false)
   }
   function kindPrice(id){const p=products.find(x=>x.id===id);return p?.purchase_price||0}
+
+  async function restoreSavedTransactionDraft(){
+    if(!savedTransactionDraft||savedTransactionDraft.org_id!==org?.id||savedTransactionDraft.user_id!==session?.user?.id)return
+    if(savedTransactionDraft.kind==='purchase')setPurchaseForm(savedTransactionDraft.form)
+    else setSaleForm(savedTransactionDraft.form)
+    setLines(Array.isArray(savedTransactionDraft.lines)&&savedTransactionDraft.lines.length?savedTransactionDraft.lines:[blankLine()])
+    setModal(savedTransactionDraft.kind)
+    setSavedTransactionDraft(null)
+    setTransactionDraftNotice('پیش‌نویس نیمه‌کاره بازیابی شد؛ هنوز هیچ سندی ثبت نشده است.')
+  }
+  async function discardSavedTransactionDraft(){
+    if(!org?.id||!session?.user?.id)return
+    if(!window.confirm('پیش‌نویس نیمه‌کاره از این دستگاه حذف شود؟'))return
+    try{await deleteTransactionFormDraft(org.id,session.user.id);setSavedTransactionDraft(null);setTransactionDraftNotice('پیش‌نویس حذف شد.')}
+    catch(e){setError(errText(e))}
+  }
+
   async function saveTransaction(kind,e) {
     e.preventDefault()
     if(saving)return
