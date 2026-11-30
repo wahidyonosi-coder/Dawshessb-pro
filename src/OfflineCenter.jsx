@@ -33,35 +33,41 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
 
   const readDrafts=useCallback(async()=>{
     if(!orgId||!userId){setDrafts([]);return}
-    let rows=await listOfflineDrafts(orgId,userId)
-    if(navigator.onLine){
-      for(const draft of rows){
-        const {error}=await supabase.rpc('save_offline_draft_backup',{p_payload:draft})
-        if(error)throw error
-      }
-      const {data:backups,error:backupError}=await supabase.rpc('list_offline_draft_backups',{p_org_id:orgId})
-      if(backupError)throw backupError
-      let restored=0
-      for(const backup of backups||[]){
-        if(backup.payload?.org_id===orgId&&backup.payload?.user_id===userId&&backup.payload?.sync_key===backup.sync_key){
-          if(await restoreOfflineDraft(backup.payload))restored++
+    let rows=[]
+    try{
+      rows=await listOfflineDrafts(orgId,userId)
+      if(navigator.onLine){
+        try{
+          for(const draft of rows){
+            const {error}=await supabase.rpc('save_offline_draft_backup',{p_payload:draft})
+            if(error)throw error
+          }
+          const {data:backups,error:backupError}=await supabase.rpc('list_offline_draft_backups',{p_org_id:orgId})
+          if(backupError)throw backupError
+          let restored=0
+          for(const backup of backups||[]){
+            if(backup.payload?.org_id===orgId&&backup.payload?.user_id===userId&&backup.payload?.sync_key===backup.sync_key){
+              if(await restoreOfflineDraft(backup.payload))restored++
+            }
+          }
+          if(restored)setMessage(restored+' پیش‌نویس از فضای ابری بازیابی شد؛ برای ثبت نهایی باید جداگانه تأیید کنید.')
+          rows=await listOfflineDrafts(orgId,userId)
+        }catch(cloudError){
+          setMessage('پیش‌نویس‌های همین دستگاه محفوظ‌اند؛ پشتیبان‌گیری یا بازیابی ابری کامل نشد: '+(cloudError.message||'خطای ارتباط'))
         }
       }
-      if(restored)setMessage(restored+' پیش‌نویس از فضای ابری بازیابی شد؛ برای ثبت نهایی باید جداگانه تأیید کنید.')
-      rows=await listOfflineDrafts(orgId,userId)
-    }
-    setDrafts(rows)
-    const [events,cloudResult]=await Promise.all([
-      listOfflineSyncEvents(orgId,userId),
-      supabase.rpc('list_offline_sync_history',{p_org_id:orgId,p_limit:40})
-    ])
-    const cloudEvents=(cloudResult.error?[]:(cloudResult.data||[])).map(r=>({
-      id:'cloud-'+r.id,created_at:r.created_at,kind:r.document_type,action:'post',
-      result:r.status==='completed'||r.status==='posted'?'success':'failed',
-      message:(r.status==='completed'||r.status==='posted'?'ثبت‌شده در سرور · ':'وضعیت سرور: '+r.status+' · ')+(r.invoice_no?'شماره سند: '+r.invoice_no:'')
-    }))
-    const merged=[...events,...cloudEvents].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,40)
-    setHistory(merged)
+      setDrafts(rows)
+      const [events,cloudResult]=await Promise.all([
+        listOfflineSyncEvents(orgId,userId),
+        supabase.rpc('list_offline_sync_history',{p_org_id:orgId,p_limit:40})
+      ])
+      const cloudEvents=(cloudResult.error?[]:(cloudResult.data||[])).map(r=>({
+        id:'cloud-'+r.id,created_at:r.created_at,kind:r.document_type,action:'post',
+        result:r.status==='completed'||r.status==='posted'?'success':'failed',
+        message:(r.status==='completed'||r.status==='posted'?'ثبت‌شده در سرور · ':'وضعیت سرور: '+r.status+' · ')+(r.invoice_no?'شماره سند: '+r.invoice_no:'')
+      }))
+      setHistory([...events,...cloudEvents].sort((x,y)=>y.created_at.localeCompare(x.created_at)).slice(0,40))
+    }catch(e){setDrafts(rows);setMessage(e.message||'خواندن پیش‌نویس‌های محلی ممکن نشد.')}
   },[orgId,userId])
 
   useEffect(()=>{
