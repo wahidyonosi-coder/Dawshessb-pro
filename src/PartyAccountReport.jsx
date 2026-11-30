@@ -7,7 +7,7 @@ const firstDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 
-export default function PartyAccountReport({orgId,branchId,branches=[],parties=[]}) {
+export default function PartyAccountReport({orgId,branchId,branches=[],parties=[],initialPartyId=''}) {
   const [reportBranchId,setReportBranchId]=useState(branchId||'')
   const [from,setFrom]=useState(firstDay())
   const [to,setTo]=useState(today())
@@ -19,6 +19,7 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
   const [whatsAppTarget,setWhatsAppTarget]=useState(null)
 
   useEffect(()=>{setReportBranchId(branchId||'')},[branchId])
+  useEffect(()=>{if(initialPartyId){setPartyId(initialPartyId);setSearch('')}},[initialPartyId])
 
   const load=useCallback(async()=>{
     if(!orgId||(!reportBranchId&&!branches.length&&!branchId))return
