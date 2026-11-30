@@ -622,7 +622,13 @@ export default function App() {
     setPreviousBalanceLoading(false)
   }
   function updateLine(i,key,value){setLines(old=>old.map((l,n)=>n===i?{...l,[key]:value}:l))}
-  function resetTransaction(kind){setLines([blankLine()]);setProductPickerSearch('');if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal(kind)}
+  function resetTransaction(kind){
+    if(savedTransactionDraft){setError('یک فورم نیمه‌کاره موجود است؛ ابتدا آن را بازیابی یا حذف کنید.');return}
+    setLines([blankLine()]);setProductPickerSearch('')
+    if(kind==='purchase')setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
+    else setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
+    setModal(kind)
+  }
   async function addQuickProduct(e) {
     e.preventDefault();if(saving)return;setSaving(true)
     const payload={...productForm,org_id:org.id,name:productForm.name.trim(),middle_per_main:Number(productForm.middle_per_main||1),purchase_price:Number(productForm.purchase_price||0),sale_price:Number(productForm.sale_price||0),min_stock:Number(productForm.min_stock||0)}
@@ -958,7 +964,7 @@ export default function App() {
         {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} branches={branches} parties={parties} initialPartyId={selectedPartyReportId} />}
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
-        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
+        {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{if(savedTransactionDraft){setError('یک فورم نیمه‌کاره موجود است؛ ابتدا آن را بازیابی یا حذف کنید.');return}setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
