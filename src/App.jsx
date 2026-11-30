@@ -720,6 +720,8 @@ export default function App() {
       const {data:posted,error:postError}=await supabase.from(table).update({status:'posted'}).eq('id',doc.id).eq('status','draft').select('id,status').single()
       if(postError)throw postError
       if(!posted || posted.status!=='posted') throw new Error('سند به حالت ثبت‌شده تغییر نکرد. موجودی تغییر نکرده است.')
+      try{await deleteTransactionFormDraft(org.id,session.user.id)}catch(draftCleanupError){console.warn('Saved form draft cleanup failed:',draftCleanupError)}
+      setSavedTransactionDraft(null);setTransactionDraftNotice('')
       setNotice(isPurchase?'خریداری ثبت و به موجودی اضافه شد.':'فروش ثبت و از موجودی کسر شد.')
       setModal('');setLines([blankLine()]);await loadData()
     } catch(e) {
