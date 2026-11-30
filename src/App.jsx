@@ -56,6 +56,7 @@ const navGroups = [
     { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
     { id:'general-ledger', label:'دفتر کل حساب‌ها', icon:BookOpen },
     { id:'trial-balance', label:'تراز آزمایشی', icon:Scale },
+    { id:'account-balances', label:'گزارش بیلانس حساب‌ها', icon:Wallet },
   ]},
 ]
 const nav = [
