@@ -1,0 +1,91 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Scale, RefreshCw, CalendarDays } from 'lucide-react'
+import { supabase } from './supabase'
+
+const fmt = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))
+
+export default function TrialBalance({orgId,branchId}) {
+  const [fromDate,setFromDate]=useState('')
+  const [toDate,setToDate]=useState('')
+  const [currency,setCurrency]=useState('ALL')
+  const [rows,setRows]=useState([])
+  const [loading,setLoading]=useState(false)
+  const [error,setError]=useState('')
+
+  async function load(){
+    if(!orgId)return
+    setLoading(true);setError('')
+    let query=supabase.from('journal_entry_lines')
+      .select('id,account_id,debit,credit,chart_of_accounts!inner(id,code,name),journal_entries!inner(id,org_id,branch_id,voucher_date,currency,status)')
+      .eq('journal_entries.org_id',orgId)
+      .eq('journal_entries.status','posted')
+      .order('account_id')
+    if(branchId)query=query.eq('journal_entries.branch_id',branchId)
+    if(fromDate)query=query.gte('journal_entries.voucher_date',fromDate)
+    if(toDate)query=query.lte('journal_entries.voucher_date',toDate)
+    if(currency!=='ALL')query=query.eq('journal_entries.currency',currency)
+    const {data,error}=await query
+    if(error){setError(error.message);setRows([])}
+    else setRows(data||[])
+    setLoading(false)
+  }
+
+  useEffect(()=>{load()},[orgId,branchId,fromDate,toDate,currency])
+
+  const accounts=useMemo(()=>{
+    const map=new Map()
+    for(const row of rows){
+      const a=row.chart_of_accounts
+      if(!a)continue
+      const cur=row.journal_entries?.currency||'AFN'
+      const key=a.id+'|'+cur
+      if(!map.has(key))map.set(key,{id:a.id,code:a.code,name:a.name,currency:cur,debit:0,credit:0})
+      const item=map.get(key)
+      item.debit+=Number(row.debit||0)
+      item.credit+=Number(row.credit||0)
+    }
+    return [...map.values()].map(a=>{
+      const net=a.debit-a.credit
+      return {...a,balanceDebit:Math.max(net,0),balanceCredit:Math.max(-net,0)}
+    }).sort((a,b)=>String(a.code).localeCompare(String(b.code))||a.currency.localeCompare(b.currency))
+  },[rows])
+
+  const totals=useMemo(()=>accounts.reduce((s,a)=>{
+    const c=a.currency
+    if(!s[c])s[c]={debit:0,credit:0,balanceDebit:0,balanceCredit:0}
+    s[c].debit+=a.debit;s[c].credit+=a.credit
+    s[c].balanceDebit+=a.balanceDebit;s[c].balanceCredit+=a.balanceCredit
+    return s
+  },{}),[accounts])
+
+  return <div className="stack">
+    <section className="panel">
+      <div className="panel-head">
+        <div><h3><Scale size={18} style={{verticalAlign:'middle',marginLeft:7}}/> تراز آزمایشی</h3><p>خلاصهٔ قرضدار و طلبکار هر حساب بر بنیاد اسناد ثبت نهایی‌شده</p></div>
+        <button className="outline" onClick={load} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
+      </div>
+      <div className="form-grid three">
+        <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
+        <label className="field"><span>تا تاریخ</span><input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
+        <label className="field"><span>واحد پول</span><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="ALL">همه واحدها</option><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
+      </div>
+      {error&&<div className="alert error">{error}</div>}
+      <div className="table-wrap"><table>
+        <thead><tr><th>کُد حساب</th><th>نام حساب</th><th>واحد پول</th><th>مجموع قرضدار</th><th>مجموع طلبکار</th><th>بیلانس قرضدار</th><th>بیلانس طلبکار</th></tr></thead>
+        <tbody>{accounts.map(a=><tr key={a.id+'-'+a.currency}>
+          <td><b>{a.code}</b></td><td>{a.name}</td><td>{a.currency}</td>
+          <td>{fmt(a.debit)}</td><td>{fmt(a.credit)}</td><td>{fmt(a.balanceDebit)}</td><td>{fmt(a.balanceCredit)}</td>
+        </tr>)}</tbody>
+      </table>
+      {!loading&&!accounts.length&&<div className="empty"><CalendarDays size={25}/><span>در این بازه، سند ثبت نهایی‌شده پیدا نشد.</span></div>}
+      {loading&&<div className="empty">در حال محاسبهٔ تراز آزمایشی...</div>}</div>
+      {Object.entries(totals).map(([cur,t])=><div className="financial-grid" key={cur}>
+        <div><span>جمع قرضدار ({cur})</span><strong>{fmt(t.debit)}</strong></div>
+        <div><span>جمع طلبکار ({cur})</span><strong>{fmt(t.credit)}</strong></div>
+        <div><span>بیلانس قرضدار ({cur})</span><strong>{fmt(t.balanceDebit)}</strong></div>
+        <div><span>بیلانس طلبکار ({cur})</span><strong>{fmt(t.balanceCredit)}</strong></div>
+      </div>)}
+      <p className="muted" style={{fontSize:12}}>اسناد پیش‌نویس شامل محاسبه نیستند. افغانی و دالر جداگانه محاسبه می‌شوند؛ این گزارش هیچ سند یا حسابی را تغییر نمی‌دهد.</p>
+    </section>
+  </div>
+}
