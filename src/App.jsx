@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye,
+  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye, BrainCircuit,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Pencil, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle, Wifi
@@ -15,6 +15,7 @@ import PartyAccountReport from './PartyAccountReport'
 import DailySummaryReport from './DailySummaryReport'
 import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
+import SmartAssistant from './SmartAssistant'
 import StockTransfers from './StockTransfers'
 import OfflineCenter from './OfflineCenter'
 import { saveOfflineDraft, saveTransactionFormDraft, loadTransactionFormDraft, deleteTransactionFormDraft } from './offlineStore'
@@ -51,6 +52,8 @@ const navGroups = [
 ]
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
+  { id:'smart', label:'دستیار هوشمند', icon:BrainCircuit },
+
   { id:'offline', label:'آفلاین و همگام‌سازی', icon:Wifi },
   { id:'settings', label:'تنظیمات سایت', icon:Settings },
   ...navGroups.flatMap(group=>group.items),
@@ -789,6 +792,7 @@ export default function App() {
       <div className="side-caption">منوی اصلی</div>
       <nav>
         <button className={'nav-link '+(page==='dashboard'?'active':'')} onClick={()=>{setPage('dashboard');setMobileNav(false);setSearch('')}}><LayoutDashboard size={19}/><span>داشبورد</span></button>
+        <button className={'nav-link '+(page==='smart'?'active':'')} onClick={()=>{setPage('smart');setMobileNav(false);setSearch('')}}><BrainCircuit size={19}/><span>دستیار هوشمند</span></button>
         {navGroups.map(group=>{
           const expanded=openNavGroup===group.id || group.items.some(item=>item.id===page)
           return <section key={group.id} className="nav-group" style={{marginTop:7}}>
@@ -816,6 +820,7 @@ export default function App() {
       {transactionDraftNotice&&<div className="muted" style={{fontSize:12,margin:'4px 0 8px'}}>{transactionDraftNotice}</div>}
       <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId} onSynced={loadData}/>}
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} selectedMonth={dashboardMonth} onMonthChange={value=>{if(!value)return;setDashboardMonth(value);loadData(org?.id,branchId,warehouseId,workspaceLoadRef.current,authUserIdRef.current,value)}} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='smart'&&<SmartAssistant orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} onPage={setPage} />}
         {page==='settings'&&(
           <div className="stack">
             <div className="panel">
