@@ -3,7 +3,7 @@ import {
   Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Pencil, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
-  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle
+  Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle, Wifi
 } from 'lucide-react'
 import { supabase, configReady } from './supabase'
 import QRCode from 'qrcode'
@@ -16,6 +16,7 @@ import DailySummaryReport from './DailySummaryReport'
 import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
+import OfflineCenter from './OfflineCenter'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -49,6 +50,7 @@ const navGroups = [
 ]
 const nav = [
   { id:'dashboard', label:'داشبورد', icon:LayoutDashboard },
+  { id:'offline', label:'آفلاین و همگام‌سازی', icon:Wifi },
   { id:'settings', label:'تنظیمات سایت', icon:Settings },
   ...navGroups.flatMap(group=>group.items),
 ]
@@ -690,6 +692,7 @@ export default function App() {
           </section>
         })}
         <div style={{marginTop:14,paddingTop:10,borderTop:'1px solid rgba(255,255,255,.12)'}}>
+          <button className={'nav-link '+(page==='offline'?'active':'')} onClick={()=>{setPage('offline');setMobileNav(false);setSearch('')}}><Wifi size={19}/><span>آفلاین و همگام‌سازی</span></button>
           <button className={'nav-link '+(page==='settings'?'active':'')} onClick={()=>{setPage('settings');setMobileNav(false);setSearch('')}}><Settings size={19}/><span>تنظیمات سایت</span></button>
         </div>
       </nav>
@@ -700,7 +703,8 @@ export default function App() {
       <header className="topbar"><div className="top-left"><button className="menu-btn icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><span className="eyebrow">مدیریت دواخانه</span><h2>{currentTitle}</h2></div></div><div className="top-actions"><label className="branch-select"><Building2 size={16}/><select value={branchId} onChange={e=>setBranchId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label className="branch-select warehouse-select"><Warehouse size={16}/><select value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div></div></header>
       {error&&<div className="alert error global-alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
       {notice&&<div className="alert success global-alert"><Check size={17}/>{notice}</div>}
-      <div className="page-content">        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+      <div className="page-content">        {page==='offline'&&<OfflineCenter/>}
+        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='settings'&&(
           <div className="stack">
             <div className="panel">
