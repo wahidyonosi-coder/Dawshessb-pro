@@ -88,6 +88,7 @@ export default function App() {
   const [error,setError]=useState('')
   const [notice,setNotice]=useState('')
   const [page,setPage]=useState('dashboard')
+  const [dashboardMonth,setDashboardMonth]=useState(()=>today().slice(0,7))
   const [selectedPartyReportId,setSelectedPartyReportId]=useState('')
   const [openNavGroup,setOpenNavGroup]=useState('operations')
   const [mobileNav,setMobileNav]=useState(false)
@@ -406,8 +407,11 @@ export default function App() {
     } catch(e){if(isCurrent())setError(errText(e))}
     finally {if(isCurrent())setBusy(false)}
   }
-  async function loadData(orgId=org?.id, br=branchId, wh=warehouseId, requestId=workspaceLoadRef.current, userId=authUserIdRef.current) {
+  async function loadData(orgId=org?.id, br=branchId, wh=warehouseId, requestId=workspaceLoadRef.current, userId=authUserIdRef.current, selectedMonth=dashboardMonth) {
     if(!orgId||!br)return
+    const [monthYear,monthNumber]=String(selectedMonth||today().slice(0,7)).split('-').map(Number)
+    const monthFrom=`${monthYear}-${String(monthNumber).padStart(2,'0')}-01`
+    const monthTo=localDate(new Date(monthYear,monthNumber,1))
     const settled=await Promise.allSettled([
       supabase.from('products').select('id,name,generic_name,manufacturer,dosage_form,strength,main_unit,middle_unit,middle_per_main,purchase_price,sale_price,min_stock,is_active,expiry_tracking').eq('org_id',orgId).eq('is_active',true).order('name'),
       supabase.from('parties').select('id,name,party_type,phone,address,contact_person,pharmacy_name,opening_balance').eq('org_id',orgId).order('name'),
@@ -419,8 +423,8 @@ export default function App() {
       supabase.from('supplier_payments').select('id,supplier_id,purchase_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','customer').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
       supabase.from('customer_payments').select('id,customer_id,sale_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
-      supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthStart()),
-      supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthStart()),
+      supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthFrom).lt('purchase_date',monthTo),
+      supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthFrom).lt('sale_date',monthTo),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
     if(workspaceLoadRef.current!==requestId||authUserIdRef.current!==userId)return
@@ -811,7 +815,7 @@ export default function App() {
       {savedTransactionDraft&&<div className="alert global-alert" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><AlertCircle size={17}/><span style={{flex:1}}>یک فورم نیمه‌کارهٔ {savedTransactionDraft.kind==='purchase'?'خرید':'فروش'} از قبل ذخیره شده است. هنوز سند مالی ثبت نشده.</span><button className="primary small" onClick={restoreSavedTransactionDraft}>بازیابی فورم</button><button className="outline small" onClick={discardSavedTransactionDraft}>حذف پیش‌نویس</button></div>}
       {transactionDraftNotice&&<div className="muted" style={{fontSize:12,margin:'4px 0 8px'}}>{transactionDraftNotice}</div>}
       <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId} onSynced={loadData}/>}
-        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} selectedMonth={dashboardMonth} onMonthChange={value=>{if(!value)return;setDashboardMonth(value);loadData(org?.id,branchId,warehouseId,workspaceLoadRef.current,authUserIdRef.current,value)}} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='settings'&&(
           <div className="stack">
             <div className="panel">
@@ -1118,7 +1122,7 @@ function moneyBreakdown(values={}) {
   return Object.entries(values).filter(([,amount])=>Number(amount)!==0).map(([currency,amount])=>money(amount,currency)).join(' / ') || money(0,'AFN')
 }
 
-function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,onAddSale,onRefresh}) {
+function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthChange,onPage,onAddPurchase,onAddSale,onRefresh}) {
   const [warehouseOpen,setWarehouseOpen]=useState(false)
   const lowStock=stock.filter(item=>{
     const product=products.find(x=>x.id===item.product_id)
@@ -1150,7 +1154,7 @@ function Dashboard({stats,purchases,sales,products,stock,onPage,onAddPurchase,on
       <div className="panel"><div className="panel-head"><div><h3>فروشات جدید</h3><p>آخرین اسناد فروش</p></div><button className="text-btn" onClick={()=>onPage('sales')}>مشاهده همه</button></div>{sales.length?<div className="recent-list horizontal-recent">{sales.slice(0,5).map(s=><div className="recent-row" key={s.id}><span className="recent-icon sale"><ArrowUpRight size={17}/></span><div><b>{s.invoice_no||'بل فروش'}</b><small>{s.sale_date}</small></div><strong>{money(s.total,s.currency)}</strong></div>)}</div>:<Empty text="فروش جدیدی ثبت نشده است."/>}</div>
       <div className="panel"><div className="panel-head"><div><h3>خریداری جدید</h3><p>آخرین اسناد خرید</p></div><button className="text-btn" onClick={()=>onPage('purchases')}>مشاهده همه</button></div>{purchases.length?<div className="recent-list horizontal-recent">{purchases.slice(0,5).map(p=><div className="recent-row" key={p.id}><span className="recent-icon purchase"><ArrowDownLeft size={17}/></span><div><b>{p.invoice_no||'بل خرید'}</b><small>{p.purchase_date}</small></div><strong>{money(p.total,p.currency)}</strong></div>)}</div>:<Empty text="خریداری جدیدی ثبت نشده است."/>}</div>
     </div>
-    <div className="panel financial-summary"><div className="panel-head"><div><h3>خلاصه مالی ماه جاری</h3><p>مجموع اسناد ثبت‌شده از آغاز ماه</p></div></div><div className="financial-grid"><div><span>مجموع خریداری</span><strong>{moneyBreakdown(stats.purchaseByCurrency)}</strong><small>{stats.purchases} سند</small></div><div><span>مجموع فروشات</span><strong>{moneyBreakdown(stats.saleByCurrency)}</strong><small>{stats.sales} سند</small></div></div></div>
+    <div className="panel financial-summary"><div className="panel-head"><div><h3>خلاصه مالی ماه انتخاب‌شده</h3><p>مجموع اسناد ثبت‌شده در این ماه</p></div><label className="field" style={{maxWidth:190,margin:0}}><span>انتخاب ماه</span><input type="month" value={selectedMonth} onChange={e=>onMonthChange(e.target.value)} /></label></div><div className="financial-grid"><div><span>مجموع خریداری</span><strong>{moneyBreakdown(stats.purchaseByCurrency)}</strong><small>{stats.purchases} سند</small></div><div><span>مجموع فروشات</span><strong>{moneyBreakdown(stats.saleByCurrency)}</strong><small>{stats.sales} سند</small></div></div></div>
   </div>
 }
 function Transactions({kind,rows,parties,products=[],onAdd,onRefresh}) {
