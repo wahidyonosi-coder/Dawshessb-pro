@@ -16,11 +16,6 @@ import DailySummaryReport from './DailySummaryReport'
 import Cashbox from './Cashbox'
 import PurchaseForecast from './PurchaseForecast'
 import StockTransfers from './StockTransfers'
-import ChartOfAccounts from './ChartOfAccounts'
-import JournalEntries from './JournalEntries'
-import GeneralLedger from './GeneralLedger'
-import TrialBalance from './TrialBalance'
-import AccountBalances from './AccountBalances'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
 const localDate = d => { const y=d.getFullYear(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${day}` }
@@ -50,13 +45,6 @@ const navGroups = [
     { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
     { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
     { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
-  ]},
-  { id:'accounting', label:'حسابداری', icon:BookOpen, items:[
-    { id:'chart-of-accounts', label:'کدینگ حساب‌ها', icon:ClipboardList },
-    { id:'journal-entries', label:'اسناد حسابداری', icon:FilePlus2 },
-    { id:'general-ledger', label:'دفتر کل حساب‌ها', icon:BookOpen },
-    { id:'trial-balance', label:'تراز آزمایشی', icon:Scale },
-    { id:'account-balances', label:'گزارش بیلانس حساب‌ها', icon:Wallet },
   ]},
 ]
 const nav = [
@@ -825,11 +813,6 @@ export default function App() {
         {page==='party-accounts'&&<PartyAccountReport orgId={org?.id} branchId={branchId} branches={branches} parties={parties} initialPartyId={selectedPartyReportId} />}
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
-        {page==='chart-of-accounts'&&<ChartOfAccounts orgId={org?.id} />}
-        {page==='journal-entries'&&<JournalEntries orgId={org?.id} branchId={branchId} />}
-        {page==='general-ledger'&&<GeneralLedger orgId={org?.id} branchId={branchId} />}
-        {page==='trial-balance'&&<TrialBalance orgId={org?.id} branchId={branchId} />}
-        {page==='account-balances'&&<AccountBalances orgId={org?.id} branchId={branchId} />}
         {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
