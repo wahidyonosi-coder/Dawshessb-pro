@@ -127,6 +127,7 @@ export default function App() {
   const [saving,setSaving]=useState(false)
   const [productForm,setProductForm]=useState({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
   const [partyForm,setPartyForm]=useState({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
+  const [editingPartyId,setEditingPartyId]=useState(null)
   const [purchaseForm,setPurchaseForm]=useState({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
   const [saleForm,setSaleForm]=useState({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
   const blankLine=()=>({product_id:'',quantity:'1',unit_price:'0',discount:'0',batch_number:'',expiry_date:''})
@@ -435,9 +436,28 @@ export default function App() {
   async function saveParty(e) {
     e.preventDefault();if(saving||!partyForm.name.trim())return
     setSaving(true);setError('')
-    const {error}=await supabase.from('parties').insert({...partyForm,org_id:org.id,branch_id:branchId,name:partyForm.name.trim(),opening_balance:0})
-    if(error)setError(errText(error));else{setNotice('طرف حساب ثبت شد.');setModal('');setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
+    const payload={name:partyForm.name.trim(),party_type:partyForm.party_type,phone:partyForm.phone.trim()||null,address:partyForm.address.trim()||null,pharmacy_name:partyForm.pharmacy_name.trim()||null,contact_person:partyForm.contact_person.trim()||null}
+    const result=editingPartyId
+      ? await supabase.from('parties').update(payload).eq('id',editingPartyId).eq('org_id',org.id).select('id').single()
+      : await supabase.from('parties').insert({...payload,org_id:org.id,branch_id:branchId,opening_balance:0}).select('id').single()
+    if(result.error)setError(errText(result.error))
+    else{setNotice(editingPartyId?'معلومات طرف حساب اصلاح شد.':'طرف حساب ثبت شد.');setModal('');setEditingPartyId(null);setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''});await loadData()}
     setSaving(false)
+  }
+  function editParty(p){
+    setEditingPartyId(p.id)
+    setPartyForm({name:p.name||'',party_type:p.party_type||'customer',phone:p.phone||'',address:p.address||'',pharmacy_name:p.pharmacy_name||'',contact_person:p.contact_person||''})
+    setError('');setModal('party')
+  }
+  async function deleteParty(p){
+    if(!window.confirm('طرف حساب «'+p.name+'» حذف شود؟ اگر این مشتری یا فروشنده در بیل‌ها یا رسیدها سابقه داشته باشد، حذف انجام نمی‌شود تا سوابق مالی محفوظ بماند.'))return
+    setBusy(true);setError('')
+    const {error}=await supabase.from('parties').delete().eq('id',p.id).eq('org_id',org.id).select('id').single()
+    if(error){
+      const message=String(error.message||'')
+      setError(/foreign key|violates/i.test(message)?'این طرف حساب سابقهٔ بیل، پرداخت یا سفارش دارد و برای حفظ سوابق مالی حذف نمی‌شود.': 'حذف طرف حساب انجام نشد: '+message)
+    }else{setNotice('طرف حساب حذف شد.');await loadData()}
+    setBusy(false)
   }
   async function saveExpense(e) {
     e.preventDefault()
@@ -749,6 +769,7 @@ export default function App() {
                       <th>نام دواخانه / شرکت</th>
                       <th>شماره تماس</th>
                       <th>بیل افتتاحیه</th>
+                      <th>عملیات</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -759,6 +780,7 @@ export default function App() {
                         <td>{p.pharmacy_name || '—'}</td>
                         <td>{p.phone || '—'}</td>
                         <td>{money(p.opening_balance)}</td>
+                        <td><div className="table-actions"><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="danger small" onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -895,14 +917,14 @@ export default function App() {
         <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت پرداخت'}</button></div>
       </form>
     </Modal>}
-    {modal==='party'&&<Modal title="افزودن طرف حساب" onClose={()=>setModal('')}><form className="form-grid" onSubmit={saveParty}>
+    {modal==='party'&&<Modal title={editingPartyId?'اصلاح معلومات طرف حساب':'افزودن طرف حساب'} onClose={()=>{setModal('');setEditingPartyId(null)}}><form className="form-grid" onSubmit={saveParty}>
       <Field label="نوع طرف حساب"><select value={partyForm.party_type} onChange={e=>setPartyForm({...partyForm,party_type:e.target.value})}><option value="customer">مشتری</option><option value="supplier">فروشنده</option><option value="both">هر دو</option></select></Field>
       <Field label="نام شخص / شرکت *"><input required value={partyForm.name} onChange={e=>setPartyForm({...partyForm,name:e.target.value})}/></Field>
       <Field label="نام دواخانه / شرکت"><input value={partyForm.pharmacy_name} onChange={e=>setPartyForm({...partyForm,pharmacy_name:e.target.value})}/></Field>
       <Field label="شماره تماس"><input value={partyForm.phone} onChange={e=>setPartyForm({...partyForm,phone:e.target.value})}/></Field>
       <Field label="شخص رابط"><input value={partyForm.contact_person} onChange={e=>setPartyForm({...partyForm,contact_person:e.target.value})}/></Field>
       <Field label="آدرس"><input value={partyForm.address} onChange={e=>setPartyForm({...partyForm,address:e.target.value})}/></Field>
-      <div className="form-actions"><button type="button" className="outline" onClick={()=>setModal('')}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت طرف حساب'}</button></div>
+      <div className="form-actions"><button type="button" className="outline" onClick={()=>{setModal('');setEditingPartyId(null)}}>انصراف</button><button className="primary" disabled={saving}>{saving?'در حال ذخیره...':editingPartyId?'ذخیره اصلاحات':'ثبت طرف حساب'}</button></div>
     </form></Modal>}
     {(modal==='purchase'||modal==='sale')&&<Modal title={modal==='purchase'?'ثبت خریداری جدید':'ثبت فروش جدید'} onClose={()=>setModal('')} wide><form onSubmit={e=>saveTransaction(modal,e)}>
       <div className="form-grid three">
