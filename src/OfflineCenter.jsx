@@ -16,6 +16,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
   const [drafts,setDrafts]=useState([])
   const [draftBusy,setDraftBusy]=useState(false)
   const [reviewingId,setReviewingId]=useState('')
+  const [syncingId,setSyncingId]=useState('')
 
   const readCacheInfo=useCallback(async()=>{
     if(!('caches' in window)){setCacheInfo({count:0,names:[]});return}
@@ -97,9 +98,9 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
       if(products.size!==new Set(draft.items.map(i=>i.product_id)).size)issues.push('برخی اجناس در سرور پیدا نشدند.')
       if(draft.party_id){
         const role=draft.kind==='purchase'?'supplier':'customer'
-        const {data:party,error}=await supabase.from('parties').select('id,party_type').eq('id',draft.party_id).eq('org_id',orgId).maybeSingle()
+        const {data:party,error}=await supabase.from('parties').select('id,party_type,branch_id').eq('id',draft.party_id).eq('org_id',orgId).maybeSingle()
         if(error)throw error
-        if(!party||party.party_type!==role)issues.push(draft.kind==='purchase'?'فروشنده انتخاب‌شده معتبر نیست.':'مشتری انتخاب‌شده معتبر نیست.')
+        if(!party||party.party_type!==role||party.branch_id!==draft.branch_id)issues.push(draft.kind==='purchase'?'فروشنده انتخاب‌شده معتبر نیست.':'مشتری انتخاب‌شده معتبر نیست.')
       }else if(draft.payment_type!=='cash'){
         issues.push(draft.kind==='purchase'?'برای خرید نسیه یا قسمی فروشنده لازم است.':'برای فروش نسیه یا قسمی مشتری لازم است.')
       }
@@ -113,12 +114,35 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
         for(const item of draft.items)requested[item.product_id]=(requested[item.product_id]||0)+Number(item.quantity||0)
         for(const id of ids)if((available[id]||0)+1e-9<requested[id])issues.push('موجودی «'+(products.get(id)?.name||'جنس')+'» کافی نیست؛ موجود: '+(available[id]||0)+'، درخواست: '+requested[id]+'.')
       }
-      const review={ready:issues.length===0,issues,checked_at:new Date().toISOString(),note:'این فقط بررسی مقدماتی است؛ ثبت نهایی و کنترل اتمی صندوق/موجودی هنوز فعال نیست.'}
+      const review={ready:issues.length===0,issues,checked_at:new Date().toISOString(),note:'بررسی مقدماتی انجام شد؛ ثبت نهایی سرور همه چیز را دوباره به‌صورت اتمی کنترل می‌کند.'}
       await updateOfflineDraftReview(draft.id,orgId,userId,review)
       await readDrafts()
-      setMessage(issues.length?'بررسی انجام شد؛ این پیش‌نویس نیاز به اصلاح دارد.':'بررسی مقدماتی موفق بود؛ هنوز سند قطعی نشده و باید مرحلهٔ ثبت امن تکمیل شود.')
+      setMessage(issues.length?'بررسی انجام شد؛ این پیش‌نویس نیاز به اصلاح دارد.':'بررسی مقدماتی موفق بود؛ اکنون می‌توانید ثبت نهایی امن را اجرا کنید.')
     }catch(e){setMessage('بررسی سرور انجام نشد: '+(e.message||'خطای نامشخص'))}
     finally{setReviewingId('')}
+  }
+
+  async function syncDraft(draft){
+    if(!online){setMessage('برای ثبت نهایی، اینترنت را وصل کنید.');return}
+    if(!draft.review?.ready){setMessage('ابتدا بررسی سرور را با نتیجهٔ موفق انجام دهید.');return}
+    if(!draft.sync_key){setMessage('شناسه یکتای این پیش‌نویس موجود نیست؛ آن را حذف نکنید و با پشتیبانی تماس بگیرید.');return}
+    if(draft.org_id!==orgId||draft.user_id!==userId){setMessage('این پیش‌نویس با حساب فعلی مطابقت ندارد.');return}
+    if(!window.confirm('این پیش‌نویس به بیل قطعی تبدیل شود؟ موجودی و صندوق مطابق روش پرداخت تغییر می‌کند.'))return
+    setSyncingId(draft.id);setMessage('')
+    try{
+      const {data,error}=await supabase.rpc('post_offline_document',{
+        p_sync_key:draft.sync_key,
+        p_payload:draft
+      })
+      if(error)throw error
+      if(!data?.success||!data?.document_id)throw new Error('سرور نتیجهٔ قطعی ثبت را برنگرداند؛ پیش‌نویس حذف نشد.')
+      await deleteOfflineDraft(draft.id,orgId,userId)
+      await readDrafts()
+      setMessage((data.duplicate?'این بیل قبلاً ثبت شده بود و تکراری ثبت نشد. ':'بیل با موفقیت ثبت شد. ')+'شماره سند: '+data.invoice_no)
+      window.dispatchEvent(new CustomEvent('dawahisab:offline-synced'))
+    }catch(e){
+      setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'در صورت قطع ارتباط، دوباره با همین پیش‌نویس تلاش کنید.'))
+    }finally{setSyncingId('')}
   }
 
   async function removeDraft(id){
@@ -134,7 +158,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
       <div className="panel-head"><div><h3>وضعیت اتصال</h3><p>وضعیت اینترنت و دسترسی برنامه</p></div><span className={'status '+(online?'active-status':'low-status')}>{online?'متصل به اینترنت':'بدون اینترنت'}</span></div>
       <div className="form-grid two">
         <div className="stat-card"><div className="stat-icon">{online?<Wifi size={21}/>:<WifiOff size={21}/>}</div><div><small>شبکه</small><strong>{online?'آنلاین':'آفلاین'}</strong></div></div>
-        <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>ثبت نهایی هنوز دستی و نیازمند بررسی سرور است</strong></div></div>
+        <div className="stat-card"><div className="stat-icon"><Cloud size={21}/></div><div><small>همگام‌سازی</small><strong>ثبت نهایی با بررسی سرور و شناسه یکتا</strong></div></div>
       </div>
       <div className="alert info" style={{marginTop:14}}><Info size={17}/> {online?'پیش‌نویس‌های محلی هنوز سند مالی نیستند؛ ثبت نهایی فقط پس از بررسی سرور انجام می‌شود.':'می‌توانید خرید و فروش را به شکل پیش‌نویس روی همین دستگاه نگه دارید؛ صندوق و موجودی تا ثبت نهایی تغییر نمی‌کنند.'}</div>
     </div>
@@ -142,16 +166,16 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
     <div className="panel">
       <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>فقط برای همین حساب و همین دستگاه قابل مشاهده است</p></div><FileClock size={22}/></div>
       {drafts.length? <div className="table-wrap"><table><thead><tr><th>نوع سند</th><th>تاریخ ذخیره</th><th>مجموع</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
-        {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className={'status '+(d.review?.ready?'active-status':'low-status')}>{d.review?.ready?'بررسی مقدماتی موفق':d.review?'نیازمند اصلاح':'منتظر بررسی'}</span>{d.review?.issues?.length>0&&<small style={{display:'block',maxWidth:220,whiteSpace:'normal'}}>{d.review.issues.join('؛ ')}</small>}</td><td><div className="form-actions" style={{gap:6,flexWrap:'wrap'}}><button className="outline small" disabled={!online||reviewingId===d.id||draftBusy} onClick={()=>reviewDraft(d)}><RefreshCw size={13}/>{reviewingId===d.id?'بررسی...':'بررسی سرور'}</button><button className="danger small" disabled={draftBusy||reviewingId===d.id} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></div></td></tr>)}
+        {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className={'status '+(d.review?.ready?'active-status':'low-status')}>{d.review?.ready?'بررسی مقدماتی موفق':d.review?'نیازمند اصلاح':'منتظر بررسی'}</span>{d.review?.issues?.length>0&&<small style={{display:'block',maxWidth:220,whiteSpace:'normal'}}>{d.review.issues.join('؛ ')}</small>}</td><td><div className="form-actions" style={{gap:6,flexWrap:'wrap'}}><button className="outline small" disabled={!online||reviewingId===d.id||syncingId===d.id||draftBusy} onClick={()=>reviewDraft(d)}><RefreshCw size={13}/>{reviewingId===d.id?'بررسی...':'بررسی سرور'}</button>{d.review?.ready&&<button className="primary small" disabled={!online||syncingId===d.id||reviewingId===d.id||draftBusy} onClick={()=>syncDraft(d)}><Cloud size={13}/>{syncingId===d.id?'در حال ثبت...':'ثبت نهایی امن'}</button>}<button className="danger small" disabled={draftBusy||reviewingId===d.id||syncingId===d.id} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></div></td></tr>)}
       </tbody></table></div>:<div className="empty"><FileClock size={26}/><span>پیش‌نویس آفلاین موجود نیست.</span></div>}
-      <div className="alert info" style={{marginTop:12}}>دکمهٔ «بررسی سرور» فقط شعبه، گدام، اجناس، طرف حساب و موجودی فروش را دوباره می‌سنجد. بررسی موفق به معنی ثبت بیل نیست؛ کنترل نهایی صندوق و ثبت اتمی هنوز فعال نشده است.</div>
+      <div className="alert info" style={{marginTop:12}}>پس از بررسی موفق، «ثبت نهایی امن» سند را در یک تراکنش دیتابیس ثبت می‌کند. سرور دوباره دسترسی، موجودی، تاریخ انقضا و موجودی صندوق را بررسی می‌کند. شناسه یکتا مانع ثبت تکراری در صورت قطع اینترنت یا تکرار کلیک می‌شود. اگر ثبت ناموفق باشد، پیش‌نویس در دستگاه باقی می‌ماند.</div>
     </div>
 
     <div className="panel">
       <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
       <div className="feature-list">
         <div className="feature-row"><ShieldCheck size={19}/><div><b>بازشدن پوستهٔ برنامه</b><small>فایل‌های اصلی برنامه پس از اولین بازدید در مرورگر ذخیره می‌شوند.</small></div><span className="status active-status">فعال</span></div>
-        <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>اطلاعات فقط روی همین دستگاه نگهداری می‌شود و هنوز بیل قطعی، رسید، پرداخت یا تغییر موجودی نیست.</small></div><span className="status active-status">فعال</span></div>
+        <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس تا زمان ثبت نهایی روی همین دستگاه می‌ماند؛ پس از ثبت امن، سند در سرور ذخیره می‌شود.</small></div><span className="status active-status">فعال</span></div>
         <div className="feature-row"><RefreshCw size={19}/><div><b>ثبت نهایی و همگام‌سازی</b><small>پس از اتصال، باید موجودی، صندوق، طرف حساب و شناسهٔ یکتای سند در سرور بررسی شود؛ این مرحله هنوز فعال نشده است.</small></div><span className="status low-status">در حال ساخت</span></div>
       </div>
     </div>
