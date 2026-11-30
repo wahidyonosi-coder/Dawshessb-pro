@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Wifi, WifiOff, RefreshCw, Download, ShieldCheck, Cloud, Smartphone, Info, FileClock, Trash2 } from 'lucide-react'
-import { listOfflineDrafts, deleteOfflineDraft } from './offlineStore'
+import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview } from './offlineStore'
+import { supabase } from './supabase'
 
 const money=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
 const dateLabel=value=>{try{return new Date(value).toLocaleString('fa-AF')}catch{return value}}
@@ -14,6 +15,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
   const [message,setMessage]=useState('')
   const [drafts,setDrafts]=useState([])
   const [draftBusy,setDraftBusy]=useState(false)
+  const [reviewingId,setReviewingId]=useState('')
 
   const readCacheInfo=useCallback(async()=>{
     if(!('caches' in window)){setCacheInfo({count:0,names:[]});return}
@@ -70,6 +72,55 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
     setInstallEvent(null)
   }
 
+  async function reviewDraft(draft){
+    if(!online){setMessage('برای بررسی سرور، ابتدا اینترنت را وصل کنید.');return}
+    if(!orgId||!userId||draft.org_id!==orgId||draft.user_id!==userId){setMessage('این پیش‌نویس با حساب فعلی مطابقت ندارد.');return}
+    setReviewingId(draft.id);setMessage('')
+    const issues=[]
+    try{
+      const [branchResult,warehouseResult,productsResult]=await Promise.all([
+        supabase.from('branches').select('id').eq('id',draft.branch_id).eq('org_id',orgId).eq('is_active',true).maybeSingle(),
+        supabase.from('warehouses').select('id').eq('id',draft.warehouse_id).eq('org_id',orgId).eq('branch_id',draft.branch_id).eq('is_active',true).maybeSingle(),
+        supabase.from('products').select('id,name,expiry_tracking,is_active').eq('org_id',orgId).in('id',draft.items.map(i=>i.product_id))
+      ])
+      if(branchResult.error)throw branchResult.error
+      if(warehouseResult.error)throw warehouseResult.error
+      if(productsResult.error)throw productsResult.error
+      if(!branchResult.data)issues.push('شعبه انتخاب‌شده فعال نیست یا دسترسی ندارید.')
+      if(!warehouseResult.data)issues.push('گدام انتخاب‌شده فعال نیست یا مربوط به این شعبه نیست.')
+      const products=new Map((productsResult.data||[]).map(p=>[p.id,p]))
+      for(const item of draft.items){
+        const product=products.get(item.product_id)
+        if(!product||product.is_active===false)issues.push('جنس «'+item.product_name+'» پیدا نشد یا غیرفعال است.')
+        else if(draft.kind==='purchase'&&product.expiry_tracking!==false&&!item.expiry_date)issues.push('تاریخ انقضای «'+item.product_name+'» وارد نشده است.')
+      }
+      if(products.size!==new Set(draft.items.map(i=>i.product_id)).size)issues.push('برخی اجناس در سرور پیدا نشدند.')
+      if(draft.party_id){
+        const role=draft.kind==='purchase'?'supplier':'customer'
+        const {data:party,error}=await supabase.from('parties').select('id,party_type').eq('id',draft.party_id).eq('org_id',orgId).maybeSingle()
+        if(error)throw error
+        if(!party||party.party_type!==role)issues.push(draft.kind==='purchase'?'فروشنده انتخاب‌شده معتبر نیست.':'مشتری انتخاب‌شده معتبر نیست.')
+      }else if(draft.payment_type!=='cash'){
+        issues.push(draft.kind==='purchase'?'برای خرید نسیه یا قسمی فروشنده لازم است.':'برای فروش نسیه یا قسمی مشتری لازم است.')
+      }
+      if(draft.kind==='sale'&&products.size===new Set(draft.items.map(i=>i.product_id)).size){
+        const ids=[...new Set(draft.items.map(i=>i.product_id))]
+        const {data:stocks,error:stockError}=await supabase.from('batch_stock').select('product_id,current_quantity').eq('org_id',orgId).eq('branch_id',draft.branch_id).eq('warehouse_id',draft.warehouse_id).gte('expiry_date',new Date().toISOString().slice(0,10)).gt('current_quantity',0).in('product_id',ids)
+        if(stockError)throw stockError
+        const available={}
+        for(const row of stocks||[])available[row.product_id]=(available[row.product_id]||0)+Number(row.current_quantity||0)
+        const requested={}
+        for(const item of draft.items)requested[item.product_id]=(requested[item.product_id]||0)+Number(item.quantity||0)
+        for(const id of ids)if((available[id]||0)+1e-9<requested[id])issues.push('موجودی «'+(products.get(id)?.name||'جنس')+'» کافی نیست؛ موجود: '+(available[id]||0)+'، درخواست: '+requested[id]+'.')
+      }
+      const review={ready:issues.length===0,issues,checked_at:new Date().toISOString(),note:'این فقط بررسی مقدماتی است؛ ثبت نهایی و کنترل اتمی صندوق/موجودی هنوز فعال نیست.'}
+      await updateOfflineDraftReview(draft.id,orgId,userId,review)
+      await readDrafts()
+      setMessage(issues.length?'بررسی انجام شد؛ این پیش‌نویس نیاز به اصلاح دارد.':'بررسی مقدماتی موفق بود؛ هنوز سند قطعی نشده و باید مرحلهٔ ثبت امن تکمیل شود.')
+    }catch(e){setMessage('بررسی سرور انجام نشد: '+(e.message||'خطای نامشخص'))}
+    finally{setReviewingId('')}
+  }
+
   async function removeDraft(id){
     if(!window.confirm('این پیش‌نویس فقط از همین دستگاه حذف شود؟'))return
     setDraftBusy(true);setMessage('')
@@ -91,9 +142,9 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId}) {
     <div className="panel">
       <div className="panel-head"><div><h3>پیش‌نویس‌های ذخیره‌شده در این دستگاه</h3><p>فقط برای همین حساب و همین دستگاه قابل مشاهده است</p></div><FileClock size={22}/></div>
       {drafts.length? <div className="table-wrap"><table><thead><tr><th>نوع سند</th><th>تاریخ ذخیره</th><th>مجموع</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
-        {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className="status low-status">منتظر بررسی و ثبت</span></td><td><button className="danger small" disabled={draftBusy} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></td></tr>)}
+        {drafts.map(d=><tr key={d.id}><td>{d.kind==='purchase'?'خرید':'فروش'}<small style={{display:'block'}}>{d.items?.length||0} قلم جنس</small></td><td>{dateLabel(d.created_at)}</td><td>{money(d.total,d.currency)}</td><td><span className={'status '+(d.review?.ready?'active-status':'low-status')}>{d.review?.ready?'بررسی مقدماتی موفق':d.review?'نیازمند اصلاح':'منتظر بررسی'}</span>{d.review?.issues?.length>0&&<small style={{display:'block',maxWidth:220,whiteSpace:'normal'}}>{d.review.issues.join('؛ ')}</small>}</td><td><div className="form-actions" style={{gap:6,flexWrap:'wrap'}}><button className="outline small" disabled={!online||reviewingId===d.id||draftBusy} onClick={()=>reviewDraft(d)}><RefreshCw size={13}/>{reviewingId===d.id?'بررسی...':'بررسی سرور'}</button><button className="danger small" disabled={draftBusy||reviewingId===d.id} onClick={()=>removeDraft(d.id)}><Trash2 size={14}/> حذف</button></div></td></tr>)}
       </tbody></table></div>:<div className="empty"><FileClock size={26}/><span>پیش‌نویس آفلاین موجود نیست.</span></div>}
-      <div className="alert info" style={{marginTop:12}}>این پیش‌نویس‌ها هنوز به سرور ارسال نمی‌شوند. برای جلوگیری از ثبت تکراری یا اختلاف موجودی، دکمهٔ همگام‌سازی تا آماده‌شدن بررسی اتمی سرور فعال نشده است.</div>
+      <div className="alert info" style={{marginTop:12}}>دکمهٔ «بررسی سرور» فقط شعبه، گدام، اجناس، طرف حساب و موجودی فروش را دوباره می‌سنجد. بررسی موفق به معنی ثبت بیل نیست؛ کنترل نهایی صندوق و ثبت اتمی هنوز فعال نشده است.</div>
     </div>
 
     <div className="panel">
