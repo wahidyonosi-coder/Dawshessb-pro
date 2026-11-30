@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { Wifi, WifiOff, RefreshCw, Download, ShieldCheck, Cloud, Smartphone, Info, FileClock, Trash2 } from 'lucide-react'
-import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview } from './offlineStore'
+import { listOfflineDrafts, deleteOfflineDraft, updateOfflineDraftReview, addOfflineSyncEvent, listOfflineSyncEvents } from './offlineStore'
 import { supabase } from './supabase'
 
 const money=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
@@ -14,6 +14,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
   const [checking,setChecking]=useState(false)
   const [message,setMessage]=useState('')
   const [drafts,setDrafts]=useState([])
+  const [history,setHistory]=useState([])
   const [draftBusy,setDraftBusy]=useState(false)
   const [reviewingId,setReviewingId]=useState('')
   const [syncingId,setSyncingId]=useState('')
@@ -32,7 +33,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
 
   const readDrafts=useCallback(async()=>{
     if(!orgId||!userId){setDrafts([]);return}
-    try{setDrafts(await listOfflineDrafts(orgId,userId))}
+    try{const [rows,events]=await Promise.all([listOfflineDrafts(orgId,userId),listOfflineSyncEvents(orgId,userId)]);setDrafts(rows);setHistory(events)}
     catch(e){setMessage(e.message||'خواندن پیش‌نویس‌های محلی ممکن نشد.')}
   },[orgId,userId])
 
@@ -131,9 +132,10 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
       }
       const review={ready:issues.length===0,issues,checked_at:new Date().toISOString(),note:'بررسی مقدماتی انجام شد؛ ثبت نهایی سرور همه چیز را دوباره به‌صورت اتمی کنترل می‌کند.'}
       await updateOfflineDraftReview(draft.id,orgId,userId,review)
+      await addOfflineSyncEvent({org_id:orgId,user_id:userId,draft_id:draft.id,kind:draft.kind,action:'review',result:review.ready?'success':'needs_attention',message:review.ready?'بررسی سرور موفق بود.':issues.join('؛ ')})
       await readDrafts()
       setMessage(issues.length?'بررسی انجام شد؛ این پیش‌نویس نیاز به اصلاح دارد.':'بررسی مقدماتی موفق بود؛ اکنون می‌توانید ثبت نهایی امن را اجرا کنید.')
-    }catch(e){setMessage('بررسی سرور انجام نشد: '+(e.message||'خطای نامشخص'))}
+    }catch(e){try{await addOfflineSyncEvent({org_id:orgId,user_id:userId,draft_id:draft.id,kind:draft.kind,action:'review',result:'failed',message:e.message||'خطای نامشخص'})}catch{};await readDrafts();setMessage('بررسی سرور انجام نشد: '+(e.message||'خطای نامشخص'))}
     finally{setReviewingId('')}
   }
 
@@ -166,11 +168,12 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
       if(!data?.success||!data?.document_id)throw new Error('سرور نتیجهٔ قطعی ثبت را برنگرداند.')
       posted=data
     }catch(e){
-      setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'اگر ارتباط قطع شده، دوباره با همین پیش‌نویس تلاش کنید.'))
+      try{await addOfflineSyncEvent({org_id:orgId,user_id:userId,draft_id:draft.id,kind:draft.kind,action:'post',result:'failed',message:e.message||'خطای نامشخص'})}catch{};await readDrafts();setMessage('ثبت نهایی انجام نشد؛ پیش‌نویس در دستگاه محفوظ است. '+(e.message||'اگر ارتباط قطع شده، دوباره با همین پیش‌نویس تلاش کنید.'))
       setSyncingId('')
       return
     }
     try{
+      await addOfflineSyncEvent({org_id:orgId,user_id:userId,draft_id:draft.id,kind:draft.kind,action:'post',result:posted.duplicate?'duplicate':'success',message:(posted.duplicate?'سند قبلاً ثبت شده بود؛ ثبت تکراری انجام نشد. ':'سند با موفقیت ثبت شد. ')+'شماره سند: '+posted.invoice_no,invoice_no:posted.invoice_no})
       await deleteOfflineDraft(draft.id,orgId,userId)
       await readDrafts()
     }catch(e){
@@ -212,7 +215,13 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
     </div>
 
     <div className="panel">
-      <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
+      <div className="panel-head"><div><h3>تاریخچه همگام‌سازی</h3><p>۴۰ رویداد اخیر همین حساب و همین دستگاه</p></div><FileClock size={22}/></div>
+      {history.length?<div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>نتیجه</th><th>جزئیات</th></tr></thead><tbody>{history.map(ev=><tr key={ev.id}><td>{dateLabel(ev.created_at)}</td><td>{ev.kind==='purchase'?'خرید':ev.kind==='sale'?'فروش':'—'} · {ev.action==='review'?'بررسی': 'ثبت نهایی'}</td><td><span className={'status '+(ev.result==='success'||ev.result==='duplicate'?'active-status':'low-status')}>{ev.result==='success'?'موفق':ev.result==='duplicate'?'قبلاً ثبت شده':ev.result==='needs_attention'?'نیازمند اصلاح':'ناموفق'}</span></td><td style={{whiteSpace:'normal',minWidth:180}}>{ev.message||'—'}</td></tr>)}</tbody></table></div>:<div className="empty"><FileClock size={24}/><span>هنوز رویدادی در تاریخچه ثبت نشده است.</span></div>}
+      <div className="alert info" style={{marginTop:10}}>تاریخچه روی همین دستگاه ذخیره می‌شود و با حذف داده‌های مرورگر ممکن است از بین برود. تلاش مجدد از طریق «بررسی سرور» و سپس «ثبت نهایی امن» انجام می‌شود.</div>
+    </div>
+
+    <div className="panel">
+      <div className="panel-head"><div><h3>استفاده از برنامه در حالت آفلاین"</h3><p>آماده‌سازی برنامه برای بازشدن بدون اینترنت</p></div><Smartphone size={22}/></div>
       <div className="feature-list">
         <div className="feature-row"><ShieldCheck size={19}/><div><b>بازشدن پوستهٔ برنامه</b><small>فایل‌های اصلی برنامه پس از اولین بازدید در مرورگر ذخیره می‌شوند.</small></div><span className="status active-status">فعال</span></div>
         <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس تا زمان ثبت نهایی روی همین دستگاه می‌ماند؛ پس از ثبت امن، سند در سرور ذخیره می‌شود.</small></div><span className="status active-status">فعال</span></div>
