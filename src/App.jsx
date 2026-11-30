@@ -207,7 +207,7 @@ export default function App() {
     setEmail('');setPassword('');setError('');setNotice('')
     setProductPickerSearch('');setQuickProduct(false);setLines([blankLine()])
     setProductForm({name:'',generic_name:'',manufacturer:'',country_of_origin:'',dosage_form:'قرص',strength:'',main_unit:'بسته',middle_unit:'پاکت',middle_per_main:'10',purchase_price:'0',sale_price:'0',min_stock:'0',expiry_tracking:true,description:''})
-    setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:''})
+    setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:'',opening_balance:'0'})
     setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
@@ -442,8 +442,19 @@ export default function App() {
     const result=editingPartyId
       ? await supabase.from('parties').update(payload).eq('id',editingPartyId).eq('org_id',org.id).select('id').single()
       : await supabase.from('parties').insert({...payload,org_id:org.id,branch_id:branchId}).select('id').single()
-    if(result.error)setError(errText(result.error))
-    else{setNotice(editingPartyId?'معلومات طرف حساب اصلاح شد.':'طرف حساب ثبت شد.');setModal('');setEditingPartyId(null);setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:'',opening_balance:'0'});await loadData()}
+    if(result.error){setError(errText(result.error));setSaving(false);return}
+    const savedPartyId=result.data.id
+    const openingRole=partyForm.party_type==='supplier'?'supplier':'customer'
+    const openingBranch=(editingPartyId?parties.find(p=>p.id===editingPartyId)?.branch_id:null)||branchId
+    const {error:openingDeleteError}=await supabase.from('party_opening_balances').delete().eq('org_id',org.id).eq('party_id',savedPartyId).eq('currency','AFN')
+    if(openingDeleteError){setError('معلومات طرف حساب ذخیره شد، اما بلانس افتتاحیه در دفتر حساب ثبت نشد: '+errText(openingDeleteError));setSaving(false);return}
+    if(openingBalance>0){
+      const openingRow={org_id:org.id,branch_id:openingBranch,party_id:savedPartyId,party_role:openingRole,currency:'AFN',debit:openingRole==='customer'?openingBalance:0,credit:openingRole==='supplier'?openingBalance:0,opening_date:'1900-01-01',notes:'بلانس افتتاحیه از فورم طرف حساب'}
+      const {error:openingError}=await supabase.from('party_opening_balances').upsert(openingRow,{onConflict:'party_id,party_role,currency'})
+      if(openingError){setError('معلومات طرف حساب ذخیره شد، اما بلانس افتتاحیه در دفتر حساب ثبت نشد: '+errText(openingError));setSaving(false);return}
+    }
+    setNotice(editingPartyId?'معلومات و بلانس طرف حساب اصلاح شد.':'طرف حساب و بلانس افتتاحیه ثبت شد.')
+    setModal('');setEditingPartyId(null);setPartyForm({name:'',party_type:'customer',phone:'',address:'',pharmacy_name:'',contact_person:'',opening_balance:'0'});await loadData()
     setSaving(false)
   }
   function editParty(p){
