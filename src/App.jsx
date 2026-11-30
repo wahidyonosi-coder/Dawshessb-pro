@@ -556,10 +556,31 @@ export default function App() {
     if(valid.some(l=>!Number.isFinite(Number(l.quantity))||!Number.isFinite(Number(l.unit_price))||!Number.isFinite(Number(l.discount||0))||Number(l.discount||0)>Number(l.quantity)*Number(l.unit_price))){setError('مقدار، قیمت یا تخفیف یکی از اجناس درست نیست.');return}
     if(kind==='purchase'&&valid.some(l=>productById(l.product_id)?.expiry_tracking!==false&&!l.expiry_date)){setError('تاریخ انقضای اجناسی را که پیگیری تاریخ انقضا دارند وارد کنید. شماره بچ اختیاری است.');return}
     setSaving(true);setError('')
+    let createdDocumentId=null
     try {
       const isPurchase=kind==='purchase', form=isPurchase?purchaseForm:saleForm
       const rate=Number(form.exchange_rate)
       if(!Number.isFinite(rate)||rate<=0||(form.currency==='AFN'&&rate!==1)||(form.currency==='USD'&&(!form.exchange_rate||rate===1)))throw new Error('نرخ تبدیل درست نیست؛ نرخ یک دالر را به افغانی وارد کنید.')
+      if(!isPurchase){
+        const requiredByProduct={}
+        for(const line of valid) requiredByProduct[line.product_id]=(requiredByProduct[line.product_id]||0)+Number(line.quantity)
+        const productIds=Object.keys(requiredByProduct)
+        const {data:batchRows,error:stockError}=await supabase.from('batch_stock')
+          .select('product_id,current_quantity')
+          .eq('org_id',org.id).eq('branch_id',branchId).eq('warehouse_id',warehouseId)
+          .gte('expiry_date',today()).gt('current_quantity',0).in('product_id',productIds)
+        if(stockError)throw new Error('موجودی گدام بررسی نشد؛ فروش ثبت نگردید: '+stockError.message)
+        const availableByProduct={}
+        for(const row of batchRows||[]) availableByProduct[row.product_id]=(availableByProduct[row.product_id]||0)+Number(row.current_quantity||0)
+        const shortages=productIds.filter(id=>(availableByProduct[id]||0)+1e-9<requiredByProduct[id])
+        if(shortages.length){
+          const details=shortages.map(id=>{
+            const name=productById(id)?.name||'جنس انتخاب‌شده'
+            return name+' (درخواست: '+requiredByProduct[id]+'، موجود: '+(availableByProduct[id]||0)+')'
+          }).join('؛ ')
+          throw new Error('موجودی کافی نیست. این جنس‌ها در گدام انتخاب‌شده موجودی کافی ندارند: '+details+'. بیل فروش ثبت نشد.')
+        }
+      }
       const total=valid.reduce((a,l)=>a+Math.max(0,Number(l.quantity)*Number(l.unit_price)-Number(l.discount||0)),0)
       const paid=form.payment_type==='cash'?total:form.payment_type==='credit'?0:Number(form.paid_amount||0)
       if(form.payment_type!=='cash'&&!(isPurchase?form.supplier_id:form.customer_id))throw new Error(isPurchase?'برای خرید نسیه یا قسمی، فروشنده را انتخاب کنید تا بدهی او ثبت شود.':'برای فروش نسیه یا قسمی، مشتری را انتخاب کنید تا بدهی او ثبت شود.')
@@ -588,6 +609,7 @@ export default function App() {
       }
       const {data:doc,error:headError}=await supabase.from(table).insert(head).select('id').single()
       if(headError)throw headError
+      createdDocumentId=doc.id
       const items=valid.map((l,index)=>({
         [isPurchase?'purchase_id':'sale_id']:doc.id,
         product_id:l.product_id,quantity:Number(l.quantity),unit_price:Number(l.unit_price),
@@ -601,7 +623,15 @@ export default function App() {
       if(!posted || posted.status!=='posted') throw new Error('سند به حالت ثبت‌شده تغییر نکرد. موجودی تغییر نکرده است.')
       setNotice(isPurchase?'خریداری ثبت و به موجودی اضافه شد.':'فروش ثبت و از موجودی کسر شد.')
       setModal('');setLines([blankLine()]);await loadData()
-    } catch(e) {setError('سند ذخیره نشد: '+errText(e)+ ' اگر سند پیش‌نویس ساخته شده باشد، تا بررسی بعدی آن را دوباره ثبت نکنید.')}
+    } catch(e) {
+      if(createdDocumentId){
+        try{
+          await supabase.from(kind==='purchase'?'purchase_items':'sale_items').delete().eq(kind==='purchase'?'purchase_id':'sale_id',createdDocumentId)
+          await supabase.from(kind==='purchase'?'purchases':'sales').delete().eq('id',createdDocumentId).eq('status','draft')
+        }catch(cleanupError){console.error('Draft cleanup failed:',cleanupError)}
+      }
+      setError('سند ذخیره نشد: '+errText(e)+(createdDocumentId?' پیش‌نویس ناموفق پاک‌سازی شد.':''))
+    }
     setSaving(false)
   }
 
