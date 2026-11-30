@@ -678,6 +678,7 @@ export default function App() {
       <div className="side-caption">منوی اصلی</div>
       <nav>
         <button className={'nav-link '+(page==='dashboard'?'active':'')} onClick={()=>{setPage('dashboard');setMobileNav(false);setSearch('')}}><LayoutDashboard size={19}/><span>داشبورد</span></button>
+        <button className={'nav-link '+(page==='settings'?'active':'')} onClick={()=>{setPage('settings');setMobileNav(false);setSearch('')}}><Settings size={19}/><span>تنظیمات سایت</span></button>
         {navGroups.map(group=>{
           const expanded=openNavGroup===group.id || group.items.some(item=>item.id===page)
           return <section key={group.id} className="nav-group" style={{marginTop:7}}>
