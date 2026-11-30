@@ -131,3 +131,19 @@ body{background:#f3f7f4;color:var(--dh-ink)}
 .team-role-select{min-width:115px;padding:8px 10px;border:1px solid #dfe9e3;border-radius:8px;background:#fff;color:#244638;font:inherit;font-size:11px}
 @media(max-width:900px){.team-invite-form{grid-template-columns:1fr 1fr}.team-invite-form>button{grid-column:1/-1}}
 @media(max-width:560px){.team-invite-form{grid-template-columns:1fr;padding:14px}.team-invite-form>button{grid-column:auto}.team-note{margin:0 14px 14px}.team-role-select{min-width:100px}}
+
+
+/* Offline and synchronization center */
+.alert.info{background:#eef5f1;color:#315b49;border:1px solid #d9e8df}
+.feature-list{display:flex;flex-direction:column;gap:0;padding:4px 20px}
+.feature-row{display:flex;align-items:flex-start;gap:12px;padding:15px 0;border-bottom:1px solid #edf1ee;color:#315b49}
+.feature-row:last-child{border-bottom:0}
+.feature-row>svg{flex:0 0 auto;margin-top:2px}
+.feature-row>div{display:flex;flex:1;flex-direction:column;gap:5px;min-width:0}
+.feature-row b{font-size:12px;color:#29483b}
+.feature-row small{font-size:10px;line-height:1.9;color:#7a8a82}
+.feature-row .status{white-space:nowrap}
+.info-tile{background:#f7faf8;border:1px solid #e6eee9;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:7px}
+.info-tile small{font-size:10px;color:#7b8b83}
+.info-tile strong{font-size:13px;color:#29483b}
+@media(max-width:600px){.feature-row{flex-wrap:wrap}.feature-row .status{margin-right:30px}.info-tile{padding:11px}}
