@@ -10,6 +10,7 @@ export default function TrialBalance({orgId,branchId}) {
   const [toDate,setToDate]=useState('')
   const [currency,setCurrency]=useState('ALL')
   const [showZeroAccounts,setShowZeroAccounts]=useState(true)
+  const [accountSearch,setAccountSearch]=useState('')
   const [rows,setRows]=useState([])
   const [baseAccounts,setBaseAccounts]=useState([])
   const [loading,setLoading]=useState(false)
@@ -61,7 +62,14 @@ export default function TrialBalance({orgId,branchId}) {
     }).sort((a,b)=>String(a.code).localeCompare(String(b.code))||a.currency.localeCompare(b.currency))
   },[rows,baseAccounts,currency])
 
-  const displayedAccounts=useMemo(()=>showZeroAccounts?accounts:accounts.filter(a=>a.debit!==0||a.credit!==0||a.balanceDebit!==0||a.balanceCredit!==0),[accounts,showZeroAccounts])
+  const displayedAccounts=useMemo(()=>{
+    const term=accountSearch.trim().toLocaleLowerCase()
+    return accounts.filter(a=>{
+      const hasBalance=showZeroAccounts||a.debit!==0||a.credit!==0||a.balanceDebit!==0||a.balanceCredit!==0
+      const matchesName=!term||String(a.name||'').toLocaleLowerCase().includes(term)||String(a.code||'').toLocaleLowerCase().includes(term)
+      return hasBalance&&matchesName
+    })
+  },[accounts,showZeroAccounts,accountSearch])
 
   const totals=useMemo(()=>displayedAccounts.reduce((s,a)=>{
     const c=a.currency
@@ -92,6 +100,7 @@ export default function TrialBalance({orgId,branchId}) {
         <label className="field"><span>تا تاریخ</span><input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
         <label className="field"><span>واحد پول</span><select value={currency} onChange={e=>setCurrency(e.target.value)}><option value="ALL">همه واحدها</option><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
         <label className="field" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:9,cursor:'pointer'}}><input type="checkbox" checked={showZeroAccounts} onChange={e=>setShowZeroAccounts(e.target.checked)} style={{width:18,height:18}}/><span>نمایش حساب‌های صفر</span></label>
+        <label className="field"><span>جستجوی نام حساب</span><input type="search" value={accountSearch} onChange={e=>setAccountSearch(e.target.value)} placeholder="نام یا کُد حساب را بنویسید..."/></label>
       </div>
       {error&&<div className="alert error">{error}</div>}
       <div className="table-wrap"><table>
