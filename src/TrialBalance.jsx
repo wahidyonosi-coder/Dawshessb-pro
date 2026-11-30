@@ -47,9 +47,10 @@ export default function TrialBalance({orgId,branchId}) {
       setBaseAccounts(accountData||[])
       setRows(data||[])
       const summary={}
-      const ensure=cur=>summary[cur]||(summary[cur]={purchases:0,supplierPaid:0,sales:0,customerReceived:0,customerReceivable:0,supplierPayable:0})
+      const ensure=cur=>summary[cur]||(summary[cur]={purchases:0,supplierPaid:0,sales:0,customerReceived:0,customerReceivable:0,supplierPayable:0,inventory:0})
       ;(purchaseRes.data||[]).forEach(x=>{const v=ensure(x.currency||'AFN');v.purchases+=Number(x.total||0);v.supplierPaid+=Number(x.paid||0)})
       ;(saleRes.data||[]).forEach(x=>{const v=ensure(x.currency||'AFN');v.sales+=Number(x.total||0);v.customerReceived+=Number(x.paid||0)})
+      ;(data||[]).forEach(x=>{if(x.chart_of_accounts?.code==='1300'){const v=ensure(x.journal_entries?.currency||'AFN');v.inventory+=Number(x.debit||0)-Number(x.credit||0)}})
       ;(partyRes.data||[]).forEach(x=>{
         const v=ensure(x.currency||'AFN'),net=Number(x.debit||0)-Number(x.credit||0)
         if(x.party_type==='supplier'){if(net<0)v.supplierPayable+=Math.abs(net)}
@@ -128,6 +129,7 @@ export default function TrialBalance({orgId,branchId}) {
             <div><span>رسید از مشتریان</span><strong>{fmt(v.customerReceived)}</strong></div>
             <div><span>قرض مشتریان</span><strong>{fmt(v.customerReceivable)}</strong></div>
             <div><span>طلب فروشندگان</span><strong>{fmt(v.supplierPayable)}</strong></div>
+            <div><span>موجودی حساب اجناس</span><strong>{fmt(v.inventory)}</strong></div>
           </div>
         </div>)}
         <p className="muted" style={{fontSize:12}}>موجودی اجناس و بیلانس حساب صندوق در جدول تراز آزمایشی جداگانه دیده می‌شود. رسید و پرداخت در این خلاصه از مبلغ پرداخت‌شدهٔ بیل‌ها و گردش حساب طرف‌ها گرفته می‌شود.</p>
