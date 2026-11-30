@@ -620,7 +620,7 @@ export default function App() {
           }))
         }
         await saveOfflineDraft(draft)
-        setNotice('پیش‌نویس آفلاین در همین دستگاه ذخیره شد؛ هنوز بیل، صندوق و موجودی تغییر نکرده است.')
+        setNotice('پیش‌نویس آفلاین در دستگاه ذخیره شد؛ پس از اتصال اینترنت میان دستگاه‌های همین حساب پشتیبان می‌شود. هنوز بیل، صندوق و موجودی تغییر نکرده است.')
         setModal('');setLines([blankLine()])
         setSaving(false)
         return
