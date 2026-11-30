@@ -186,7 +186,7 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
       <div className="feature-list">
         <div className="feature-row"><ShieldCheck size={19}/><div><b>بازشدن پوستهٔ برنامه</b><small>فایل‌های اصلی برنامه پس از اولین بازدید در مرورگر ذخیره می‌شوند.</small></div><span className="status active-status">فعال</span></div>
         <div className="feature-row"><FileClock size={19}/><div><b>ذخیرهٔ محلی پیش‌نویس خرید و فروش</b><small>پیش‌نویس تا زمان ثبت نهایی روی همین دستگاه می‌ماند؛ پس از ثبت امن، سند در سرور ذخیره می‌شود.</small></div><span className="status active-status">فعال</span></div>
-        <div className="feature-row"><RefreshCw size={19}/><div><b>ثبت نهایی و همگام‌سازی</b><small>پس از اتصال، باید موجودی، صندوق، طرف حساب و شناسهٔ یکتای سند در سرور بررسی شود؛ این مرحله هنوز فعال نشده است.</small></div><span className="status low-status">در حال ساخت</span></div>
+        <div className="feature-row"><RefreshCw size={19}/><div><b>ثبت نهایی و همگام‌سازی</b><small>ثبت یک‌مرحله‌ای خرید و فروش با کنترل اتمی صندوق و موجودی و جلوگیری از ثبت تکراری.</small></div><span className="status active-status">فعال</span></div>
       </div>
     </div>
 
