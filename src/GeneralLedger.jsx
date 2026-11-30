@@ -6,7 +6,7 @@ const fmt = n => new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format
 
 export default function GeneralLedger({orgId,branchId}) {
   const [accounts,setAccounts]=useState([])
-  const [accountId,setAccountId]=useState('')
+  const [accountId,setAccountId]=useState('all')
   const [fromDate,setFromDate]=useState('')
   const [toDate,setToDate]=useState('')
   const [search,setSearch]=useState('')
@@ -22,19 +22,19 @@ export default function GeneralLedger({orgId,branchId}) {
     else {
       const list=data||[]
       setAccounts(list)
-      if(!accountId&&list.length)setAccountId(list[0].id)
+      if(!accountId)setAccountId('all')
     }
   }
 
   async function loadLedger(){
-    if(!orgId||!accountId)return
+    if(!orgId)return
     setLoading(true);setError('')
     let query=supabase.from('journal_entry_lines')
       .select('id,line_no,description,debit,credit,journal_entries!inner(id,org_id,branch_id,voucher_no,voucher_date,description,currency,status)')
-      .eq('account_id',accountId)
       .eq('journal_entries.org_id',orgId)
       .eq('journal_entries.status','posted')
       .order('line_no',{ascending:true})
+    if(accountId&&accountId!=='all')query=query.eq('account_id',accountId)
     if(branchId)query=query.eq('journal_entries.branch_id',branchId)
     if(fromDate)query=query.gte('journal_entries.voucher_date',fromDate)
     if(toDate)query=query.lte('journal_entries.voucher_date',toDate)
@@ -51,12 +51,13 @@ export default function GeneralLedger({orgId,branchId}) {
   useEffect(()=>{if(accountId)loadLedger()},[accountId,orgId,branchId,fromDate,toDate])
 
   const ledger=useMemo(()=>{
-    let afn=0,usd=0
+    const balances={}
     return rows.map(row=>{
+      const key=row.account_id
+      balances[key] ||= {AFN:0,USD:0}
       const currency=row.journal_entries?.currency||'AFN'
-      if(currency==='USD')usd+=Number(row.debit||0)-Number(row.credit||0)
-      else afn+=Number(row.debit||0)-Number(row.credit||0)
-      return {...row,afnBalance:afn,usdBalance:usd}
+      balances[key][currency]=(balances[key][currency]||0)+Number(row.debit||0)-Number(row.credit||0)
+      return {...row,afnBalance:balances[key].AFN,usdBalance:balances[key].USD}
     })
   },[rows])
   const totals=useMemo(()=>rows.reduce((s,r)=>{
@@ -78,7 +79,7 @@ export default function GeneralLedger({orgId,branchId}) {
         <button className="outline" onClick={loadLedger} disabled={loading}><RefreshCw size={15}/> تازه‌سازی</button>
       </div>
       <div className="form-grid three">
-        <label className="field"><span>انتخاب حساب</span><select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">انتخاب حساب</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select></label>
+        <label className="field"><span>انتخاب حساب</span><select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="all">تمام حساب‌ها</option><option value="">انتخاب حساب</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select></label>
         <label className="field"><span>از تاریخ</span><input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
         <label className="field"><span>تا تاریخ</span><input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
       </div>
@@ -92,10 +93,10 @@ export default function GeneralLedger({orgId,branchId}) {
         <div><span>طلبکار دالر</span><strong>{fmt(totals.USD?.credit||0)}</strong><small>USD</small></div>
       </div>
       <div className="table-wrap"><table>
-        <thead><tr><th>تاریخ</th><th>شماره سند</th><th>شرح</th><th>قرضدار</th><th>طلبکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
+        <thead><tr><th>تاریخ</th><th>شماره سند</th><th>حساب</th><th>شرح</th><th>قرضدار</th><th>طلبکار</th><th>بیلانس AFN</th><th>بیلانس USD</th></tr></thead>
         <tbody>{visible.map(r=><tr key={r.id}>
           <td>{r.journal_entries?.voucher_date||'—'}</td><td><b>{r.journal_entries?.voucher_no||'—'}</b></td>
-          <td>{r.description||r.journal_entries?.description||'—'}</td>
+          <td>{accounts.find(a=>a.id===r.account_id)?.code} - {accounts.find(a=>a.id===r.account_id)?.name}</td><td>{r.description||r.journal_entries?.description||'—'}</td>
           <td>{fmt(r.debit)} {r.journal_entries?.currency}</td><td>{fmt(r.credit)} {r.journal_entries?.currency}</td>
           <td>{fmt(r.afnBalance)}</td><td>{fmt(r.usdBalance)}</td>
         </tr>)}</tbody>
