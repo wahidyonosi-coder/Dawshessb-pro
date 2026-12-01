@@ -1164,6 +1164,7 @@ function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthCh
         const target=Math.max(Number(p.min_stock||0),sold)
         return quantity<=Number(p.min_stock||0)||quantity===0||Math.max(0,Math.ceil(target-quantity))>0
       }).length
+      const noSales=products.filter(p=>(quantities.get(p.id)||0)>0&&(soldByProduct.get(p.id)||0)===0).length
       const todayDate=new Date();todayDate.setHours(0,0,0,0)
       const limitDate=new Date(todayDate);limitDate.setDate(limitDate.getDate()+90)
       const expiry=(batchResult.data||[]).filter(row=>{
@@ -1171,7 +1172,7 @@ function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthCh
         const d=new Date(row.expiry_date+'T00:00:00')
         return d<todayDate||d<=limitDate
       }).length
-      setSmartAlertCount(low+expiry)
+      setSmartAlertCount(low+expiry+noSales)
     }catch(e){setAlertCheckError(e?.message||'بررسی هشدارها انجام نشد.');setSmartAlertCount(null)}
   }
   useEffect(()=>{checkSmartAlerts()},[orgId,branchId,warehouseId,products])
