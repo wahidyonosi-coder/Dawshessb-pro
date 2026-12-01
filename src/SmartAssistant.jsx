@@ -65,13 +65,16 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
     for(const row of stockRows)stockByProduct.set(row.product_id,(stockByProduct.get(row.product_id)||0)+Number(row.quantity||0))
     const soldByProduct=new Map()
     for(const row of soldRows)soldByProduct.set(row.product_id,(soldByProduct.get(row.product_id)||0)+Number(row.quantity||0))
-    const low=products.map(p=>{
+    const demand=products.map(p=>{
       const quantity=stockByProduct.get(p.id)||0
       const sold=soldByProduct.get(p.id)||0
       const daily=sold/30
       const target=Math.max(Number(p.min_stock||0),daily*30)
-      return {...p,quantity,sold,daily,reorder:Math.max(0,Math.ceil(target-quantity))}
-    }).filter(p=>p.quantity<=Number(p.min_stock||0)||p.quantity===0||p.reorder>0).sort((a,b)=>a.quantity-b.quantity)
+      return {...p,quantity,sold,daily,coverDays:daily>0?Math.floor(quantity/daily):null,reorder:Math.max(0,Math.ceil(target-quantity))}
+    })
+    const low=demand.filter(p=>p.quantity<=Number(p.min_stock||0)||p.quantity===0||p.reorder>0).sort((a,b)=>a.quantity-b.quantity)
+    const topSelling=[...demand].filter(p=>p.sold>0).sort((a,b)=>b.sold-a.sold).slice(0,5)
+    const noSales=demand.filter(p=>p.quantity>0&&p.sold===0)
     const today=dateOnly(new Date())
     const limit=new Date();limit.setDate(limit.getDate()+90)
     const limitDate=dateOnly(limit)
@@ -81,7 +84,7 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
     const cogs=costRows.reduce((sum,x)=>sum+Number(x.quantity||0)*Number(x.unit_cost||0),0)
     const expenses=expenseRows.reduce((sum,x)=>sum+Number(x.amount||0)*Number(x.exchange_rate||1),0)
     const gross=revenue-cogs
-    return {stockTotal:stockRows.reduce((sum,x)=>sum+Number(x.quantity||0),0),low,outOfStock:low.filter(x=>x.quantity<=0),expiring,expired,revenue,cogs,expenses,gross,net:gross-expenses}
+    return {stockTotal:stockRows.reduce((sum,x)=>sum+Number(x.quantity||0),0),low,outOfStock:low.filter(x=>x.quantity<=0),topSelling,noSales,expiring,expired,revenue,cogs,expenses,gross,net:gross-expenses}
   },[products,stockRows,expiryRows,salesRows,expenseRows,soldRows,costRows])
 
   const productName=id=>products.find(p=>p.id===id)?.name||'جنس'
@@ -105,6 +108,13 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
       <div className="table-wrap"><table><thead><tr><th>جنس</th><th>موجودی فعلی</th><th>فروش ۳۰ روز</th><th>حداقل موجودی</th><th>پیشنهاد خرید</th></tr></thead><tbody>
         {analysis.low.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.quantity}</td><td>{p.sold}</td><td>{Number(p.min_stock||0)}</td><td><b>{p.reorder} {p.main_unit||'واحد'}</b></td></tr>)}
       </tbody></table>{!analysis.low.length&&<div className="ok-stock">موجودی اجناس مطابق حداقل موجودی تنظیم‌شده است.</div>}</div>
+    </div>
+    <div className="panel">
+      <div className="panel-head"><div><h3><TrendingUp size={18} style={{verticalAlign:'middle',marginLeft:6}}/> پرفروش‌ترین اجناس</h3><p>رتبه‌بندی بر اساس تعداد فروش ثبت‌شده در ۳۰ روز اخیر.</p></div></div>
+      <div className="table-wrap"><table><thead><tr><th>جنس</th><th>مقدار فروش</th><th>موجودی فعلی</th><th>کفایت موجودی</th></tr></thead><tbody>
+        {analysis.topSelling.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.sold}</td><td>{p.quantity}</td><td>{p.coverDays===null?'—':p.coverDays+' روز'}</td></tr>)}
+      </tbody></table>{!analysis.topSelling.length&&<div className="ok-stock">در ۳۰ روز اخیر فروش ثبت‌شده‌ای پیدا نشد.</div>}</div>
+      {analysis.noSales.length>0&&<div className="muted" style={{fontSize:12,marginTop:10}}>توجه: {analysis.noSales.length} جنس موجودی دارد اما در ۳۰ روز اخیر فروش نداشته است؛ ممکن است نیاز به بررسی خواب سرمایه داشته باشد.</div>}
     </div>
     <div className="panel">
       <div className="panel-head"><div><h3><CalendarClock size={18} style={{verticalAlign:'middle',marginLeft:6}}/> هشدار تاریخ انقضا</h3><p>بچ‌های دارای موجودی که تا ۹۰ روز آینده منقضی می‌شوند یا تاریخ‌شان گذشته است.</p></div><button className="text-btn" onClick={()=>onPage?.('stock')}>مشاهده گدام</button></div>
