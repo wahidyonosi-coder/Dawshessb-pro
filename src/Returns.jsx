@@ -135,7 +135,7 @@ export default function Returns({orgId,branchId,warehouseId,products,parties,onR
     const remaining=Math.max(0,Number(detail.total||0)-already)
     if(!paymentForm.payment_date||!/^\d{4}-\d{2}-\d{2}$/.test(paymentForm.payment_date)){setError('تاریخ پرداخت را درست انتخاب کنید.');return}if(!['cash','hawala'].includes(paymentForm.payment_method)){setError('روش پرداخت فقط نقدی یا حواله است.');return}if(!Number.isFinite(amount)||amount<=0||amount>remaining){setError('مبلغ باید بیشتر از صفر و حداکثر برابر باقی‌مانده برگشتی باشد.');return}
     setBusy(true)
-    const {error:insertError}=await supabase.from('return_payments').insert({org_id:orgId,branch_id:branchId,return_kind:detail.kind,return_id:detail.id,payment_date:paymentForm.payment_date,payment_method:paymentForm.payment_method,amount,currency:bill?.currency||'AFN',description:paymentForm.payment_method==='cash'?'پرداخت نقدی برگشتی':paymentForm.'حواله برگشتی'})
+    const {error:insertError}=await supabase.from('return_payments').insert({org_id:orgId,branch_id:branchId,return_kind:detail.kind,return_id:detail.id,payment_date:paymentForm.payment_date,payment_method:paymentForm.payment_method,amount,currency:bill?.currency||'AFN',description:paymentForm.payment_method==='cash'?'پرداخت نقدی برگشتی':'حواله برگشتی'})
     if(insertError)setError(insertError.message||'ثبت پرداخت برگشتی انجام نشد.')
     else{
       const {data:rows,error:loadError}=await supabase.from('return_payments').select('id,payment_date,payment_method,amount,currency,description').eq('return_kind',detail.kind).eq('return_id',detail.id).order('payment_date',{ascending:false})
