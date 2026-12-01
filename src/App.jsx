@@ -819,7 +819,7 @@ export default function App() {
       {savedTransactionDraft&&<div className="alert global-alert" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><AlertCircle size={17}/><span style={{flex:1}}>یک فورم نیمه‌کارهٔ {savedTransactionDraft.kind==='purchase'?'خرید':'فروش'} از قبل ذخیره شده است. هنوز سند مالی ثبت نشده.</span><button className="primary small" onClick={restoreSavedTransactionDraft}>بازیابی فورم</button><button className="outline small" onClick={discardSavedTransactionDraft}>حذف پیش‌نویس</button></div>}
       {transactionDraftNotice&&<div className="muted" style={{fontSize:12,margin:'4px 0 8px'}}>{transactionDraftNotice}</div>}
       <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId} onSynced={loadData}/>}
-        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} selectedMonth={dashboardMonth} onMonthChange={value=>{if(!value)return;setDashboardMonth(value);loadData(org?.id,branchId,warehouseId,workspaceLoadRef.current,authUserIdRef.current,value)}} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
+        {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} orgId={org?.id} branchId={branchId} warehouseId={warehouseId} selectedMonth={dashboardMonth} onMonthChange={value=>{if(!value)return;setDashboardMonth(value);loadData(org?.id,branchId,warehouseId,workspaceLoadRef.current,authUserIdRef.current,value)}} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='smart'&&<SmartAssistant orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} onPage={setPage} />}
         {page==='settings'&&(
           <div className="stack">
@@ -1127,8 +1127,34 @@ function moneyBreakdown(values={}) {
   return Object.entries(values).filter(([,amount])=>Number(amount)!==0).map(([currency,amount])=>money(amount,currency)).join(' / ') || money(0,'AFN')
 }
 
-function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthChange,onPage,onAddPurchase,onAddSale,onRefresh}) {
+function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthChange,onPage,onAddPurchase,onAddSale,onRefresh,orgId,branchId,warehouseId}) {
   const [warehouseOpen,setWarehouseOpen]=useState(false)
+  const [smartAlertCount,setSmartAlertCount]=useState(null)
+  const [alertCheckError,setAlertCheckError]=useState('')
+  const checkSmartAlerts=async()=>{
+    if(!orgId||!branchId||!warehouseId){setSmartAlertCount(0);return}
+    setAlertCheckError('')
+    try{
+      const [stockResult,batchResult]=await Promise.all([
+        supabase.from('current_stock').select('product_id,quantity').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId),
+        supabase.from('batch_stock').select('expiry_date').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId).gt('current_quantity',0)
+      ])
+      if(stockResult.error)throw stockResult.error
+      if(batchResult.error)throw batchResult.error
+      const quantities=new Map()
+      for(const row of stockResult.data||[])quantities.set(row.product_id,(quantities.get(row.product_id)||0)+Number(row.quantity||0))
+      const low=products.filter(p=>(quantities.get(p.id)||0)<=Number(p.min_stock||0)).length
+      const todayDate=new Date();todayDate.setHours(0,0,0,0)
+      const limitDate=new Date(todayDate);limitDate.setDate(limitDate.getDate()+90)
+      const expiry=(batchResult.data||[]).filter(row=>{
+        if(!row.expiry_date)return false
+        const d=new Date(row.expiry_date+'T00:00:00')
+        return d<todayDate||d<=limitDate
+      }).length
+      setSmartAlertCount(low+expiry)
+    }catch(e){setAlertCheckError(e?.message||'بررسی هشدارها انجام نشد.');setSmartAlertCount(null)}
+  }
+  useEffect(()=>{checkSmartAlerts()},[orgId,branchId,warehouseId,products])
   const lowStock=stock.filter(item=>{
     const product=products.find(x=>x.id===item.product_id)
     return product&&Number(item.quantity)<=Number(product.min_stock)
@@ -1142,6 +1168,10 @@ function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthCh
   return <div className="dashboard">
     <div className="welcome-row"><div><span className="eyebrow">خلاصه وضعیت</span><h1>خوش آمدید 👋</h1><p>وضعیت عمومی دواخانه را از این‌جا مدیریت کنید.</p></div><button className="outline" onClick={onRefresh}><RefreshCw size={16}/> تازه‌سازی</button></div>
     <div className="stats-grid">{cards.map(c=><div className="stat-card" key={c.label}><div className={'stat-icon '+c.tone}><c.icon size={20}/></div><span>{c.label}</span><strong>{c.value}</strong><small>{c.unit}</small></div>)}</div>
+    <button type="button" className="panel" onClick={()=>onPage('smart')} style={{width:'100%',textAlign:'right',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,borderColor:smartAlertCount>0?'#efc76c':undefined,background:smartAlertCount>0?'#fffaf0':undefined}}>
+      <span style={{display:'flex',alignItems:'center',gap:10}}><span className="stat-icon amber"><AlertCircle size={20}/></span><span><b>هشدارهای هوشمند</b><small style={{display:'block',marginTop:4,color:'var(--muted)'}}>{alertCheckError?'بررسی هشدارها ناموفق بود':smartAlertCount===null?'در حال بررسی وضعیت گدام...':smartAlertCount>0?'هشدار موجودی یا تاریخ انقضا نیازمند بررسی است':'هشدار مهمی شناسایی نشد'}</small></span></span>
+      <strong style={{fontSize:22}}>{smartAlertCount===null?'—':smartAlertCount}</strong>
+    </button>
     <div className="panel warehouse-overview">
       <div className="panel-head">
         <div><h3>خلاصه گدام</h3><p>{(stats.stockByWarehouse||[]).length} گدام · {lowStock.length} جنس با موجودی کم</p></div>
