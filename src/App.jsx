@@ -715,12 +715,17 @@ export default function App() {
         for(const line of valid) requiredByProduct[line.product_id]=(requiredByProduct[line.product_id]||0)+Number(line.quantity)
         const productIds=Object.keys(requiredByProduct)
         const {data:batchRows,error:stockError}=await supabase.from('batch_stock')
-          .select('product_id,current_quantity')
+          .select('product_id,current_quantity,expiry_date')
           .eq('org_id',org.id).eq('branch_id',branchId).eq('warehouse_id',warehouseId)
-          .gte('expiry_date',today()).gt('current_quantity',0).in('product_id',productIds)
+          .gt('current_quantity',0).in('product_id',productIds)
         if(stockError)throw new Error('موجودی گدام بررسی نشد؛ فروش ثبت نگردید: '+stockError.message)
         const availableByProduct={}
-        for(const row of batchRows||[]) availableByProduct[row.product_id]=(availableByProduct[row.product_id]||0)+Number(row.current_quantity||0)
+        const currentDay=today()
+        for(const row of batchRows||[]){
+          const product=productById(row.product_id)
+          const usable=product?.expiry_tracking===false||Boolean(row.expiry_date&&row.expiry_date>=currentDay)
+          if(usable)availableByProduct[row.product_id]=(availableByProduct[row.product_id]||0)+Number(row.current_quantity||0)
+        }
         const shortages=productIds.filter(id=>(availableByProduct[id]||0)+1e-9<requiredByProduct[id])
         if(shortages.length){
           const details=shortages.map(id=>{
