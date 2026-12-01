@@ -70,7 +70,7 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
       const sold=soldByProduct.get(p.id)||0
       const daily=sold/30
       const target=Math.max(Number(p.min_stock||0),daily*30)
-      return {...p,quantity,sold,daily,coverDays:daily>0?Math.floor(quantity/daily):null,reorder:Math.max(0,Math.ceil(target-quantity))}
+      return {...p,quantity,sold,daily,coverDays:daily>0?Math.floor(quantity/daily):null,reorder:Math.max(0,Math.ceil(target-quantity)),needsMinStock:quantity===0&&sold===0&&Number(p.min_stock||0)<=0}
     })
     const low=demand.filter(p=>p.quantity<=Number(p.min_stock||0)||p.quantity===0||p.reorder>0).sort((a,b)=>a.quantity-b.quantity)
     const topSelling=[...demand].filter(p=>p.sold>0).sort((a,b)=>b.sold-a.sold).slice(0,5)
@@ -122,7 +122,7 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
     <div className="panel">
       <div className="panel-head"><div><h3><ShoppingCart size={18} style={{verticalAlign:'middle',marginLeft:6}}/> پیشنهاد هوشمند خرید</h3><p>مقدار پیشنهادی بر اساس فروش ۳۰ روز اخیر و حداقل موجودی تعریف‌شده.</p></div><button className="outline small" onClick={()=>onPage?.('purchase-forecast')}>رفتن به سفارش خرید</button></div>
       <div className="table-wrap"><table><thead><tr><th>جنس</th><th>موجودی فعلی</th><th>فروش ۳۰ روز</th><th>حداقل موجودی</th><th>روزهای کفایت موجودی</th><th>پیشنهاد خرید</th></tr></thead><tbody>
-        {analysis.low.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.quantity}</td><td>{p.sold}</td><td>{Number(p.min_stock||0)}</td><td>{p.coverDays===null?'بدون فروش':p.coverDays+' روز'}</td><td><b>{p.reorder} {p.main_unit||'واحد'}</b></td></tr>)}
+        {analysis.low.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.quantity}</td><td>{p.sold}</td><td>{Number(p.min_stock||0)}</td><td>{p.coverDays===null?'بدون فروش':p.coverDays+' روز'}</td><td>{p.needsMinStock?<span className="status low-status">حداقل موجودی تعیین نشده</span>:<b>{p.reorder} {p.main_unit||'واحد'}</b>}</td></tr>)}
       </tbody></table>{!analysis.low.length&&<div className="ok-stock">موجودی اجناس مطابق حداقل موجودی تنظیم‌شده است.</div>}</div>
     </div>
     <div className="panel">
