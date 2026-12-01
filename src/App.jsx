@@ -1132,18 +1132,38 @@ function Dashboard({stats,purchases,sales,products,stock,selectedMonth,onMonthCh
   const [smartAlertCount,setSmartAlertCount]=useState(null)
   const [alertCheckError,setAlertCheckError]=useState('')
   const checkSmartAlerts=async()=>{
-    if(!orgId||!branchId||!warehouseId){setSmartAlertCount(0);return}
+    if(!orgId||!branchId||!warehouseId){setSmartAlertCount(null);return}
     setAlertCheckError('')
     try{
-      const [stockResult,batchResult]=await Promise.all([
+      const now=new Date()
+      const from=new Date(now);from.setDate(from.getDate()-29)
+      const fromDate=localDate(from)
+      const toDate=localDate(now)
+      const [stockResult,batchResult,salesResult]=await Promise.all([
         supabase.from('current_stock').select('product_id,quantity').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId),
-        supabase.from('batch_stock').select('expiry_date').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId).gt('current_quantity',0)
+        supabase.from('batch_stock').select('expiry_date').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId).gt('current_quantity',0),
+        supabase.from('sales').select('id').eq('org_id',orgId).eq('branch_id',branchId).eq('warehouse_id',warehouseId).eq('status','posted').gte('sale_date',fromDate).lte('sale_date',toDate)
       ])
       if(stockResult.error)throw stockResult.error
       if(batchResult.error)throw batchResult.error
+      if(salesResult.error)throw salesResult.error
+      const saleIds=(salesResult.data||[]).map(row=>row.id)
+      let soldRows=[]
+      if(saleIds.length){
+        const {data,error}=await supabase.from('sale_items').select('product_id,quantity').in('sale_id',saleIds)
+        if(error)throw error
+        soldRows=data||[]
+      }
       const quantities=new Map()
       for(const row of stockResult.data||[])quantities.set(row.product_id,(quantities.get(row.product_id)||0)+Number(row.quantity||0))
-      const low=products.filter(p=>(quantities.get(p.id)||0)<=Number(p.min_stock||0)).length
+      const soldByProduct=new Map()
+      for(const row of soldRows)soldByProduct.set(row.product_id,(soldByProduct.get(row.product_id)||0)+Number(row.quantity||0))
+      const low=products.filter(p=>{
+        const quantity=quantities.get(p.id)||0
+        const sold=soldByProduct.get(p.id)||0
+        const target=Math.max(Number(p.min_stock||0),sold)
+        return quantity<=Number(p.min_stock||0)||quantity===0||Math.max(0,Math.ceil(target-quantity))>0
+      }).length
       const todayDate=new Date();todayDate.setHours(0,0,0,0)
       const limitDate=new Date(todayDate);limitDate.setDate(limitDate.getDate()+90)
       const expiry=(batchResult.data||[]).filter(row=>{
