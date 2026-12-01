@@ -156,10 +156,15 @@ export default function OfflineCenter({orgId,userId,branchId,warehouseId,onSynce
       }
       if(draft.kind==='sale'&&products.size===new Set(draft.items.map(i=>i.product_id)).size){
         const ids=[...new Set(draft.items.map(i=>i.product_id))]
-        const {data:stocks,error:stockError}=await supabase.from('batch_stock').select('product_id,current_quantity').eq('org_id',orgId).eq('branch_id',draft.branch_id).eq('warehouse_id',draft.warehouse_id).gte('expiry_date',new Date().toISOString().slice(0,10)).gt('current_quantity',0).in('product_id',ids)
+        const {data:stocks,error:stockError}=await supabase.from('batch_stock').select('product_id,current_quantity,expiry_date').eq('org_id',orgId).eq('branch_id',draft.branch_id).eq('warehouse_id',draft.warehouse_id).gt('current_quantity',0).in('product_id',ids)
         if(stockError)throw stockError
         const available={}
-        for(const row of stocks||[])available[row.product_id]=(available[row.product_id]||0)+Number(row.current_quantity||0)
+        const today=new Date().toISOString().slice(0,10)
+        for(const row of stocks||[]){
+          const product=products.get(row.product_id)
+          const usable=product?.expiry_tracking===false||Boolean(row.expiry_date&&row.expiry_date>=today)
+          if(usable)available[row.product_id]=(available[row.product_id]||0)+Number(row.current_quantity||0)
+        }
         const requested={}
         for(const item of draft.items)requested[item.product_id]=(requested[item.product_id]||0)+Number(item.quantity||0)
         for(const id of ids)if((available[id]||0)+1e-9<requested[id])issues.push('موجودی «'+(products.get(id)?.name||'جنس')+'» کافی نیست؛ موجود: '+(available[id]||0)+'، درخواست: '+requested[id]+'.')
