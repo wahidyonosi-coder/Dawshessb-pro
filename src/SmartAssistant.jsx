@@ -88,6 +88,12 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
   },[products,stockRows,expiryRows,salesRows,expenseRows,soldRows,costRows])
 
   const productName=id=>products.find(p=>p.id===id)?.name||'جنس'
+  const alerts=[
+    {key:'out',title:'اجناس تمام‌شده',count:analysis.outOfStock.length,detail:'فروش این اجناس تا زمان تأمین موجودی ممکن نیست.',level:'urgent',page:'stock'},
+    {key:'low',title:'کمبود یا نیاز به سفارش',count:analysis.low.length,detail:'موجودی پایین یا کمتر از نیاز فروش ۳۰ روز اخیر.',level:'warning',page:'purchase-forecast'},
+    {key:'expiry',title:'بچ‌های منقضی یا نزدیک انقضا',count:analysis.expired.length+analysis.expiring.length,detail:'تاریخ بچ‌ها را بررسی و برای فروش/قرنطینه تصمیم بگیرید.',level:'warning',page:'stock'},
+    {key:'idle',title:'اجناس بدون فروش',count:analysis.noSales.length,detail:'موجودی دارد اما در ۳۰ روز اخیر فروشی نداشته است.',level:'info',page:'stock'}
+  ].filter(x=>x.count>0)
   return <div className="stack">
     <div className="panel">
       <div className="panel-head">
@@ -102,6 +108,16 @@ export default function SmartAssistant({ orgId, branchId, warehouseId, products=
       <div className="stat-card"><div className="stat-icon amber"><AlertTriangle size={20}/></div><span>اجناس کم‌موجودی</span><strong>{analysis.low.length}</strong><small>{analysis.outOfStock.length} جنس تمام‌شده</small></div>
       <div className="stat-card"><div className="stat-icon violet"><CalendarClock size={20}/></div><span>نزدیک انقضا</span><strong>{analysis.expiring.length}</strong><small>{analysis.expired.length} بچ منقضی</small></div>
       <div className="stat-card"><div className="stat-icon mint"><ChartNoAxesCombined size={20}/></div><span>سود خالص تخمینی ۳۰ روز</span><strong>{money(analysis.net)}</strong><small>پس از کسر مصارف</small></div>
+    </div>
+    <div className="panel">
+      <div className="panel-head"><div><h3><AlertTriangle size={18} style={{verticalAlign:'middle',marginLeft:6}}/> مرکز هشدارهای هوشمند</h3><p>وضعیت‌های نیازمند توجه در گدام انتخاب‌شده؛ با تازه‌سازی، اطلاعات دوباره بررسی می‌شود.</p></div><span className="status active-status">{alerts.length?alerts.length+' نوع هشدار':'وضعیت عادی'}</span></div>
+      {alerts.length===0?<div className="ok-stock">در حال حاضر هشدار مهمی در موجودی و تاریخ انقضا دیده نمی‌شود.</div>:<div className="stack" style={{gap:8}}>
+        {alerts.map(item=><div key={item.key} className="alert" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,margin:0,background:item.level==='urgent'?'#fff1f0':item.level==='warning'?'#fff8e8':'#f3f6fb',borderColor:item.level==='urgent'?'#f2b8b5':item.level==='warning'?'#f0d79a':'#d9e2f0'}}>
+          <div><b>{item.title} · {item.count}</b><div style={{fontSize:12,marginTop:4}}>{item.detail}</div></div>
+          <button className="outline small" onClick={()=>onPage?.(item.page)}>بررسی</button>
+        </div>)}
+      </div>}
+      <div className="muted" style={{fontSize:12,marginTop:10}}>این مرکز اعلان درون‌برنامه‌ای است و پس از ورود یا فشردن «تحلیل دوباره» تازه می‌شود؛ اعلان پس‌زمینه یا پیام واتساپ ارسال نمی‌کند.</div>
     </div>
     <div className="panel">
       <div className="panel-head"><div><h3><ShoppingCart size={18} style={{verticalAlign:'middle',marginLeft:6}}/> پیشنهاد هوشمند خرید</h3><p>مقدار پیشنهادی بر اساس فروش ۳۰ روز اخیر و حداقل موجودی تعریف‌شده.</p></div><button className="outline small" onClick={()=>onPage?.('purchase-forecast')}>رفتن به سفارش خرید</button></div>
