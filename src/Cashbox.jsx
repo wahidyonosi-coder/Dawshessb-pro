@@ -16,12 +16,13 @@ export default function Cashbox({orgId,branchId}) {
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
   setBusy(true);setError('')
+  const allocationCutoff=new Date(`${to}T23:59:59.999`).toISOString()
   const [e,rp,cp,sp,allocations,ret,sales,purchases,expenses]=await Promise.all([
    supabase.from('cashbox_entries').select('id,entry_date,entry_type,category,description,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).lte('entry_date',to).order('entry_date',{ascending:false}),
    supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
    supabase.from('customer_payments').select('id,sale_id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).lte('payment_date',to),
    supabase.from('supplier_payments').select('id,purchase_id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).lte('payment_date',to),
-   supabase.from('customer_payment_allocations').select('id,sale_id,amount').eq('org_id',orgId).eq('branch_id',branchId),
+   supabase.from('customer_payment_allocations').select('id,sale_id,amount').eq('org_id',orgId).eq('branch_id',branchId).lte('allocated_at',allocationCutoff),
    supabase.from('return_payments').select('id,return_kind,payment_date,amount,currency,payment_method,description').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
    supabase.from('sales').select('id,sale_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('sale_date',to),
    supabase.from('purchases').select('id,purchase_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('purchase_date',to),
