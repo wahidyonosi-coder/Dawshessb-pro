@@ -116,7 +116,7 @@ export default function App() {
   const [expenses,setExpenses]=useState([])
   const [selectedExpense,setSelectedExpense]=useState(null)
   const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
-  const [customerReceiptForm,setCustomerReceiptForm]=useState({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
+  const [customerReceiptForm,setCustomerReceiptForm]=useState({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
   const [search,setSearch]=useState('')
@@ -259,7 +259,7 @@ export default function App() {
     setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
     setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
-    setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
+    setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''})
   }
 
   async function signIn(e) {
@@ -470,9 +470,17 @@ export default function App() {
   const selectedSupplierBill=supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)
   const supplierPaymentRemaining=Math.max(0,Number(selectedSupplierBill?.remaining_amount||0)-Number(paymentForm.amount||0))
   const supplierPaymentCurrency=selectedSupplierBill?.currency||'AFN'
-  const selectedCustomerBill=customerBills.find(b=>b.invoice_id===customerReceiptForm.sale_id)
-  const customerReceiptRemaining=Math.max(0,Number(selectedCustomerBill?.remaining_amount||0)-Number(customerReceiptForm.amount||0))
-  const customerReceiptCurrency=selectedCustomerBill?.currency||'AFN'
+  const customerAccountBalances=Object.values(customerBills.reduce((acc,b)=>{
+    const key=b.party_id+'|'+b.currency
+    if(!acc[key])acc[key]={party_id:b.party_id,currency:b.currency,remaining_amount:0,bill_count:0}
+    acc[key].remaining_amount+=Number(b.remaining_amount||0)
+    acc[key].bill_count+=1
+    return acc
+  },{})).sort((a,b)=>(partyById(a.party_id)?.name||'').localeCompare(partyById(b.party_id)?.name||'')||a.currency.localeCompare(b.currency))
+  const customerReceiptCustomers=[...new Set(customerAccountBalances.map(x=>x.party_id))]
+  const selectedCustomerAccount=customerAccountBalances.find(x=>x.party_id===customerReceiptForm.customer_id&&x.currency===customerReceiptForm.currency)
+  const customerReceiptRemaining=Math.max(0,Number(selectedCustomerAccount?.remaining_amount||0)-Number(customerReceiptForm.amount||0))
+  const customerReceiptCurrency=customerReceiptForm.currency||'AFN'
 
   function printProducts() {
     const escPrint = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
@@ -573,20 +581,21 @@ export default function App() {
     e.preventDefault()
     if(saving)return
     const amount=Number(customerReceiptForm.amount)
-    const bill=customerBills.find(x=>x.invoice_id===customerReceiptForm.sale_id)
-    if(!bill){setError('بل فروش مشتری را انتخاب کنید.');return}
+    const account=customerAccountBalances.find(x=>x.party_id===customerReceiptForm.customer_id&&x.currency===customerReceiptForm.currency)
+    if(!account){setError('مشتری دارای باقی‌داری را انتخاب کنید.');return}
     if(!Number.isFinite(amount)||amount<=0){setError('مبلغ دریافت باید بیشتر از صفر باشد.');return}
-    if(amount>Number(bill.remaining_amount)){setError('مبلغ دریافت از باقی‌مانده حساب مشتری بیشتر است.');return}
+    if(amount>Number(account.remaining_amount)){setError('مبلغ دریافت از مجموع باقی‌داری مشتری بیشتر است.');return}
     setSaving(true);setError('')
     try {
-      const {data,error}=await supabase.rpc('record_customer_payment',{
-        p_sale_id:customerReceiptForm.sale_id,p_amount:amount,
+      const {data,error}=await supabase.rpc('record_customer_account_payment',{
+        p_branch_id:branchId,p_customer_id:customerReceiptForm.customer_id,
+        p_currency:customerReceiptForm.currency,p_amount:amount,
         p_payment_date:customerReceiptForm.payment_date||today(),p_receipt_no:null,
         p_notes:customerReceiptForm.notes||null,p_payment_method:customerReceiptForm.payment_method||'cash'
       })
       if(error)throw error
-      setNotice('دریافت از مشتری ثبت شد. شماره رسید: '+(data?.receipt_no||'—'))
-      setModal('');setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''})
+      setNotice('رسید از مجموع حساب مشتری ثبت شد. شماره رسید: '+(data?.receipt_no||'—'))
+      setModal('');setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''})
       await loadData()
     } catch(err){setError('رسید مشتری ثبت نشد: '+errText(err))}
     setSaving(false)
@@ -982,21 +991,20 @@ export default function App() {
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
-              <div className="panel-head"><div><h3>بل‌های دارای بدهی مشتریان</h3><p>با ثبت رسید، بدهی مشتری و باقی‌مانده بل به‌صورت خودکار کاهش می‌یابد.</p></div><div className="head-actions"><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button><button className="primary" onClick={()=>{setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}><Plus size={17}/> رسید جدید</button></div></div>
+              <div className="panel-head"><div><h3>مجموع حساب‌های باقی‌دار مشتریان</h3><p>رسید به نام مشتری ثبت می‌شود و به‌ترتیب تاریخ از بل‌های باقی‌دار همان واحد پول کسر می‌گردد.</p></div><div className="head-actions"><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button><button className="primary" onClick={()=>{setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}><Plus size={17}/> رسید جدید</button></div></div>
               <div className="table-wrap"><table>
-                <thead><tr><th>شماره بل</th><th>مشتری</th><th>تاریخ</th><th>مجموع</th><th>دریافت‌شده</th><th>باقی‌مانده</th><th>عملیات</th></tr></thead>
-                <tbody>{customerBills.map(b=><tr key={b.invoice_id}>
-                  <td><b>{b.invoice_no||'—'}</b></td><td>{partyById(b.party_id)?.name||'مشتری'}</td><td>{b.invoice_date||'—'}</td>
-                  <td>{money(b.invoice_total,b.currency)}</td><td>{money(b.paid_amount,b.currency)}</td><td><b>{money(b.remaining_amount,b.currency)}</b></td>
-                  <td><button className="primary small" onClick={()=>{setCustomerReceiptForm({sale_id:b.invoice_id,amount:String(b.remaining_amount),payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}>ثبت رسید</button></td>
+                <thead><tr><th>نام مشتری</th><th>واحد پول</th><th>تعداد بل‌های باقی‌دار</th><th>مجموع باقی‌داری</th><th>عملیات</th></tr></thead>
+                <tbody>{customerAccountBalances.map(b=><tr key={b.party_id+'-'+b.currency}>
+                  <td><b>{partyById(b.party_id)?.name||'مشتری'}</b></td><td>{b.currency}</td><td>{b.bill_count}</td><td><b>{money(b.remaining_amount,b.currency)}</b></td>
+                  <td><button className="primary small" onClick={()=>{setCustomerReceiptForm({customer_id:b.party_id,currency:b.currency,amount:String(b.remaining_amount),payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}>ثبت رسید</button></td>
                 </tr>)}</tbody>
-              </table>{!customerBills.length&&<Empty text="هیچ بل فروش دارای بدهی مشتری پیدا نشد."/>}</div>
+              </table>{!customerAccountBalances.length&&<Empty text="هیچ مشتری دارای باقی‌داری پیدا نشد."/>}</div>
             </div>
             <div className="panel">
               <div className="panel-head"><div><h3>تاریخچه رسید مشتریان</h3><p>آخرین ۱۰۰ دریافت ثبت‌شده در این شعبه</p></div></div>
               <div className="table-wrap"><table>
                 <thead><tr><th>تاریخ</th><th>مشتری</th><th>شماره بل</th><th>شماره رسید</th><th>نوعیت دریافت</th><th>مبلغ</th><th>یادداشت</th></tr></thead>
-                <tbody>{customerPayments.map(p=><tr key={p.id}><td>{p.payment_date}</td><td>{partyById(p.customer_id)?.name||'—'}</td><td>{p.sale_id?(sales.find(x=>x.id===p.sale_id)?.invoice_no||'بل فروش'):'دریافت آزاد'}</td><td>{p.receipt_no||'—'}</td><td>{p.payment_method==='bank'?'بانکی':p.payment_method==='hawala'?'حواله':'نقدی'}</td><td><b>{money(p.amount,p.currency)}</b></td><td>{p.notes||'—'}</td></tr>)}</tbody>
+                <tbody>{customerPayments.map(p=><tr key={p.id}><td>{p.payment_date}</td><td>{partyById(p.customer_id)?.name||'—'}</td><td>{p.sale_id?(sales.find(x=>x.id===p.sale_id)?.invoice_no||'بل فروش'):'حساب مجموع'}</td><td>{p.receipt_no||'—'}</td><td>{p.payment_method==='bank'?'بانکی':p.payment_method==='hawala'?'حواله':'نقدی'}</td><td><b>{money(p.amount,p.currency)}</b></td><td>{p.notes||'—'}</td></tr>)}</tbody>
               </table>{!customerPayments.length&&<Empty text="هنوز رسیدی ثبت نشده است."/>}</div>
             </div>
           </div>
@@ -1071,7 +1079,8 @@ export default function App() {
     </form></Modal>}
     {modal==='customer-receipt'&&<Modal title="ثبت رسید دریافت از مشتری" onClose={()=>setModal('')}>
       <form className="form-grid" onSubmit={saveCustomerReceipt}>
-        <Field label="بل فروش"><select required value={customerReceiptForm.sale_id} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,sale_id:e.target.value,amount:String(customerBills.find(b=>b.invoice_id===e.target.value)?.remaining_amount||'')})}><option value="">انتخاب بل فروش</option>{customerBills.map(b=><option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no||'—'} · {partyById(b.party_id)?.name||'مشتری'} · مانده {money(b.remaining_amount,b.currency)}</option>)}</select></Field>
+        <Field label="نام مشتری خریدار"><select required value={customerReceiptForm.customer_id} onChange={e=>{const next=customerAccountBalances.find(x=>x.party_id===e.target.value);setCustomerReceiptForm({...customerReceiptForm,customer_id:e.target.value,currency:next?.currency||'AFN',amount:String(next?.remaining_amount||'')})}}><option value="">انتخاب مشتری</option>{customerReceiptCustomers.map(id=><option key={id} value={id}>{partyById(id)?.name||'مشتری'}</option>)}</select></Field>
+        <Field label="واحد پول"><select required value={customerReceiptForm.currency} onChange={e=>{const next=customerAccountBalances.find(x=>x.party_id===customerReceiptForm.customer_id&&x.currency===e.target.value);setCustomerReceiptForm({...customerReceiptForm,currency:e.target.value,amount:String(next?.remaining_amount||'')})}}><option value="">انتخاب واحد پول</option>{customerAccountBalances.filter(x=>x.party_id===customerReceiptForm.customer_id).map(x=><option key={x.currency} value={x.currency}>{x.currency} · باقی‌داری {money(x.remaining_amount,x.currency)}</option>)}</select></Field>
         <Field label="نوعیت دریافت"><select value={customerReceiptForm.payment_method} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="hawala">حواله</option></select></Field>
         <Field label="مبلغ دریافت"><input type="number" required min="0.01" step="0.01" value={customerReceiptForm.amount} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,amount:e.target.value})}/></Field>
         <Field label="باقی‌مانده حساب مشتری"><input readOnly value={money(customerReceiptRemaining,customerReceiptCurrency)}/></Field>
