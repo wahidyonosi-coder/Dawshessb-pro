@@ -16,24 +16,25 @@ export default function Cashbox({orgId,branchId}) {
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
   setBusy(true);setError('')
-  const [e,rp,cp,sp,ret,sales,purchases,expenses]=await Promise.all([
+  const [e,rp,cp,sp,allocations,ret,sales,purchases,expenses]=await Promise.all([
    supabase.from('cashbox_entries').select('id,entry_date,entry_type,category,description,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).lte('entry_date',to).order('entry_date',{ascending:false}),
    supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
-   supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
-   supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
+   supabase.from('customer_payments').select('id,sale_id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).lte('payment_date',to),
+   supabase.from('supplier_payments').select('id,purchase_id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).lte('payment_date',to),
+   supabase.from('customer_payment_allocations').select('id,sale_id,amount').eq('org_id',orgId).eq('branch_id',branchId),
    supabase.from('return_payments').select('id,return_kind,payment_date,amount,currency,payment_method,description').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
    supabase.from('sales').select('id,sale_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('sale_date',to),
    supabase.from('purchases').select('id,purchase_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('purchase_date',to),
    supabase.from('expenses').select('id,expense_date,amount,currency,payment_method,description,category').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('expense_date',to)
   ])
-  const failed=[e,rp,cp,sp,ret,sales,purchases,expenses].find(r=>r.error)
+  const failed=[e,rp,cp,sp,allocations,ret,sales,purchases,expenses].find(r=>r.error)
   if(failed){setError(failed.error.message||'بارگذاری صندوق انجام نشد.');setBusy(false);return}
   const bankHawala=[
-   ...(cp.data||[]).map(x=>({...x,date:x.payment_date,type:'in',label:x.payment_method==='bank'?'دریافت بانکی از مشتری':'حواله دریافتی مشتری'})),
-   ...(sp.data||[]).map(x=>({...x,date:x.payment_date,type:'out',label:x.payment_method==='bank'?'پرداخت بانکی به فروشنده':'حواله پرداختی به فروشنده'})),
+   ...(cp.data||[]).filter(x=>['bank','hawala'].includes(x.payment_method)).map(x=>({...x,date:x.payment_date,type:'in',label:x.payment_method==='bank'?'دریافت بانکی از مشتری':'حواله دریافتی مشتری'})),
+   ...(sp.data||[]).filter(x=>['bank','hawala'].includes(x.payment_method)).map(x=>({...x,date:x.payment_date,type:'out',label:x.payment_method==='bank'?'پرداخت بانکی به فروشنده':'حواله پرداختی به فروشنده'})),
    ...(ret.data||[]).map(x=>({...x,date:x.payment_date,type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت بانکی/حواله برگشت خرید':'استرداد بانکی/حواله برگشت فروش'})),
-   ...(sales.data||[]).map(x=>({...x,date:x.sale_date,type:'in',amount:x.paid,label:x.payment_method==='bank'?'فروش با بانک':'فروش با حواله'})),
-   ...(purchases.data||[]).map(x=>({...x,date:x.purchase_date,type:'out',amount:x.paid,label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'})),
+   ...(sales.data||[]).map(x=>{const linked=(cp.data||[]).filter(p=>p.sale_id===x.id).reduce((n,p)=>n+Number(p.amount||0),0);const allocated=(allocations.data||[]).filter(a=>a.sale_id===x.id).reduce((n,a)=>n+Number(a.amount||0),0);return {...x,date:x.sale_date,type:'in',amount:Math.max(0,Number(x.paid||0)-linked-allocated),label:x.payment_method==='bank'?'فروش با بانک':'فروش با حواله'}}),
+   ...(purchases.data||[]).map(x=>{const linked=(sp.data||[]).filter(p=>p.purchase_id===x.id).reduce((n,p)=>n+Number(p.amount||0),0);return {...x,date:x.purchase_date,type:'out',amount:Math.max(0,Number(x.paid||0)-linked),label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'}}),
    ...(expenses.data||[]).map(x=>({...x,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله'}))
   ].filter(x=>Number(x.amount||0)>0)
   setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala})
