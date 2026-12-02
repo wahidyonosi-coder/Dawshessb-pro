@@ -109,6 +109,7 @@ export default function App() {
   const [supplierBills,setSupplierBills]=useState([])
   const [supplierPayments,setSupplierPayments]=useState([])
   const [customerBills,setCustomerBills]=useState([])
+  const [customerLedgerRows,setCustomerLedgerRows]=useState([])
   const [customerPayments,setCustomerPayments]=useState([])
   const [previousBalance,setPreviousBalance]=useState(0)
   const [previousBalanceLoading,setPreviousBalanceLoading]=useState(false)
@@ -247,7 +248,7 @@ export default function App() {
     setWarehouses([]);setWarehouseId('')
     setProducts([]);setParties([]);setStock([])
     setPurchases([]);setSales([]);setSupplierBills([]);setSupplierPayments([])
-    setCustomerBills([]);setCustomerPayments([]);setExpenses([]);setPreviousBalance(0)
+    setCustomerBills([]);setCustomerLedgerRows([]);setCustomerPayments([]);setExpenses([]);setPreviousBalance(0)
     setSelectedExpense(null)
     setStats({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
     setPage('dashboard');setMobileNav(false);setSearch('');setModal('')
@@ -426,12 +427,13 @@ export default function App() {
       supabase.from('supplier_payments').select('id,supplier_id,purchase_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
       supabase.from('party_invoice_balances').select('invoice_id,invoice_no,invoice_date,party_id,currency,invoice_total,paid_amount,returned_amount,remaining_amount').eq('org_id',orgId).eq('branch_id',br).eq('party_role','customer').gt('remaining_amount',0).order('invoice_date',{ascending:true}),
       supabase.from('customer_payments').select('id,customer_id,sale_id,amount,currency,payment_date,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',br).order('payment_date',{ascending:false}).limit(100),
+      supabase.from('party_ledger').select('party_id,party_type,currency,debit,credit').eq('org_id',orgId).eq('branch_id',br).eq('party_type','customer'),
       supabase.from('purchases').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('purchase_date',monthFrom).lt('purchase_date',monthTo),
       supabase.from('sales').select('id,total,currency').eq('org_id',orgId).eq('branch_id',br).eq('status','posted').gte('sale_date',monthFrom).lt('sale_date',monthTo),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate,payment_method,created_at').eq('org_id',orgId).eq('branch_id',br).order('expense_date',{ascending:false}).limit(200)
     ])
     if(workspaceLoadRef.current!==requestId||authUserIdRef.current!==userId)return
-    const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام انتخاب‌شده','موجودی تمام گدام‌ها','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
+    const requestNames=['اجناس','مشتریان و فروشندگان','موجودی گدام انتخاب‌شده','موجودی تمام گدام‌ها','بیل‌های خرید','بیل‌های فروش','بدهی فروشندگان','پرداخت‌های فروشندگان','بدهی مشتریان','رسیدهای مشتریان','گردش حساب مشتریان','خریدهای ماه جاری','فروش‌های ماه جاری','مصارف دواخانه']
     const failures=[]
     const results=settled.map((item,index)=>{
       if(item.status==='rejected'){
@@ -445,8 +447,8 @@ export default function App() {
       return item.value
     })
     setError(failures.length ? 'بارگذاری بعضی معلومات با مشکل روبه‌رو شد: '+failures.join(' | ') : '')
-    const [p,pa,st,allStock,pu,sa,sb,sp,cb,cp,pm,sm,ex]=results.map(r=>r.data||[])
-    setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerPayments(cp);setExpenses(ex)
+    const [p,pa,st,allStock,pu,sa,sb,sp,cb,cp,cl,pm,sm,ex]=results.map(r=>r.data||[])
+    setProducts(p);setParties(pa);setStock(st);setPurchases(pu);setSales(sa);setSupplierBills(sb);setSupplierPayments(sp);setCustomerBills(cb);setCustomerLedgerRows(cl);setCustomerPayments(cp);setExpenses(ex)
     setStats({
       products:new Set(allStock.filter(x=>Number(x.quantity||0)>0).map(x=>x.product_id)).size,
       stock:allStock.reduce((a,x)=>a+Number(x.quantity||0),0),
@@ -470,13 +472,16 @@ export default function App() {
   const selectedSupplierBill=supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)
   const supplierPaymentRemaining=Math.max(0,Number(selectedSupplierBill?.remaining_amount||0)-Number(paymentForm.amount||0))
   const supplierPaymentCurrency=selectedSupplierBill?.currency||'AFN'
-  const customerAccountBalances=Object.values(customerBills.reduce((acc,b)=>{
-    const key=b.party_id+'|'+b.currency
-    if(!acc[key])acc[key]={party_id:b.party_id,currency:b.currency,remaining_amount:0,bill_count:0}
-    acc[key].remaining_amount+=Number(b.remaining_amount||0)
-    acc[key].bill_count+=1
+  const customerAccountBalances=Object.values(customerLedgerRows.reduce((acc,row)=>{
+    const key=row.party_id+'|'+(row.currency||'AFN')
+    if(!acc[key])acc[key]={party_id:row.party_id,currency:row.currency||'AFN',remaining_amount:0,bill_count:0}
+    acc[key].remaining_amount+=Number(row.debit||0)-Number(row.credit||0)
     return acc
-  },{})).sort((a,b)=>(partyById(a.party_id)?.name||'').localeCompare(partyById(b.party_id)?.name||'')||a.currency.localeCompare(b.currency))
+  },{})).map(account=>({
+    ...account,
+    bill_count:customerBills.filter(b=>b.party_id===account.party_id&&b.currency===account.currency).length
+  })).filter(account=>account.remaining_amount>0.0001)
+    .sort((a,b)=>(partyById(a.party_id)?.name||'').localeCompare(partyById(b.party_id)?.name||'')||a.currency.localeCompare(b.currency))
   const customerReceiptCustomers=[...new Set(customerAccountBalances.map(x=>x.party_id))]
   const selectedCustomerAccount=customerAccountBalances.find(x=>x.party_id===customerReceiptForm.customer_id&&x.currency===customerReceiptForm.currency)
   const customerReceiptRemaining=Math.max(0,Number(selectedCustomerAccount?.remaining_amount||0)-Number(customerReceiptForm.amount||0))
@@ -991,7 +996,7 @@ export default function App() {
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
-              <div className="panel-head"><div><h3>مجموع حساب‌های باقی‌دار مشتریان</h3><p>رسید به نام مشتری ثبت می‌شود و به‌ترتیب تاریخ از بل‌های باقی‌دار همان واحد پول کسر می‌گردد.</p></div><div className="head-actions"><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button><button className="primary" onClick={()=>{setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}><Plus size={17}/> رسید جدید</button></div></div>
+              <div className="panel-head"><div><h3>مجموع حساب‌های باقی‌دار مشتریان</h3><p>رسید از مجموع حساب مشتری، شامل باقی‌داری افتتاحیه و بل‌های فروش، کسر می‌گردد؛ پرداخت‌ها به‌ترتیب از بل‌ها تخصیص می‌یابد.</p></div><div className="head-actions"><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button><button className="primary" onClick={()=>{setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}><Plus size={17}/> رسید جدید</button></div></div>
               <div className="table-wrap"><table>
                 <thead><tr><th>نام مشتری</th><th>واحد پول</th><th>تعداد بل‌های باقی‌دار</th><th>مجموع باقی‌داری</th><th>عملیات</th></tr></thead>
                 <tbody>{customerAccountBalances.map(b=><tr key={b.party_id+'-'+b.currency}>
