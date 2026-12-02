@@ -982,7 +982,7 @@ export default function App() {
         {page==='customer-receipts'&&(
           <div className="stack">
             <div className="panel">
-              <div className="panel-head"><div><h3>بل‌های دارای بدهی مشتریان</h3><p>با ثبت رسید، بدهی مشتری و باقی‌مانده بل به‌صورت خودکار کاهش می‌یابد.</p></div><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button></div>
+              <div className="panel-head"><div><h3>بل‌های دارای بدهی مشتریان</h3><p>با ثبت رسید، بدهی مشتری و باقی‌مانده بل به‌صورت خودکار کاهش می‌یابد.</p></div><div className="head-actions"><button className="outline" onClick={()=>loadData()}><RefreshCw size={16}/> تازه‌سازی</button><button className="primary" onClick={()=>{setCustomerReceiptForm({sale_id:'',amount:'',payment_date:today(),payment_method:'cash',notes:''});setModal('customer-receipt')}}><Plus size={17}/> رسید جدید</button></div></div>
               <div className="table-wrap"><table>
                 <thead><tr><th>شماره بل</th><th>مشتری</th><th>تاریخ</th><th>مجموع</th><th>دریافت‌شده</th><th>باقی‌مانده</th><th>عملیات</th></tr></thead>
                 <tbody>{customerBills.map(b=><tr key={b.invoice_id}>
