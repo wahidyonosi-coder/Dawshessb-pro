@@ -10,19 +10,33 @@ const dateOf=v=>String(v||'').slice(0,10)
 
 export default function Cashbox({orgId,branchId}) {
  const [from,setFrom]=useState(firstDay()),[to,setTo]=useState(today())
- const [data,setData]=useState({entries:[],returnPayments:[]})
+ const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[]})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
   setBusy(true);setError('')
-  const [e,rp]=await Promise.all([
+  const [e,rp,cp,sp,ret,sales,purchases,expenses]=await Promise.all([
    supabase.from('cashbox_entries').select('id,entry_date,entry_type,category,description,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).lte('entry_date',to).order('entry_date',{ascending:false}),
-   supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to)
+   supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
+   supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
+   supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,notes').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
+   supabase.from('return_payments').select('id,return_kind,payment_date,amount,currency,payment_method,description').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
+   supabase.from('sales').select('id,sale_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('sale_date',to),
+   supabase.from('purchases').select('id,purchase_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('purchase_date',to),
+   supabase.from('expenses').select('id,expense_date,amount,currency,payment_method,description,category').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('expense_date',to)
   ])
-  const failed=[e,rp].find(r=>r.error)
+  const failed=[e,rp,cp,sp,ret,sales,purchases,expenses].find(r=>r.error)
   if(failed){setError(failed.error.message||'بارگذاری صندوق انجام نشد.');setBusy(false);return}
-  setData({entries:e.data||[],returnPayments:rp.data||[]})
+  const bankHawala=[
+   ...(cp.data||[]).map(x=>({...x,date:x.payment_date,type:'in',label:x.payment_method==='bank'?'دریافت بانکی از مشتری':'حواله دریافتی مشتری'})),
+   ...(sp.data||[]).map(x=>({...x,date:x.payment_date,type:'out',label:x.payment_method==='bank'?'پرداخت بانکی به فروشنده':'حواله پرداختی به فروشنده'})),
+   ...(ret.data||[]).map(x=>({...x,date:x.payment_date,type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت بانکی/حواله برگشت خرید':'استرداد بانکی/حواله برگشت فروش'})),
+   ...(sales.data||[]).map(x=>({...x,date:x.sale_date,type:'in',amount:x.paid,label:x.payment_method==='bank'?'فروش با بانک':'فروش با حواله'})),
+   ...(purchases.data||[]).map(x=>({...x,date:x.purchase_date,type:'out',amount:x.paid,label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'})),
+   ...(expenses.data||[]).map(x=>({...x,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله'}))
+  ].filter(x=>Number(x.amount||0)>0)
+  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
@@ -43,6 +57,16 @@ export default function Cashbox({orgId,branchId}) {
   })
   return out
  },[ledger,from,to])
+ const bankHawalaSummary=useMemo(()=>{
+  const out={}
+  for(const currency of ['AFN','USD']){
+   const rows=(data.bankHawala||[]).filter(x=>(x.currency||'AFN')===currency)
+   const period=rows.filter(x=>x.date>=from&&x.date<=to)
+   const sum=(xs,type)=>xs.filter(x=>x.type===type).reduce((n,x)=>n+Number(x.amount||0),0)
+   out[currency]={balance:sum(rows,'in')-sum(rows,'out'),received:sum(period,'in'),paid:sum(period,'out')}
+  }
+  return out
+ },[data.bankHawala,from,to])
  const visible=ledger.filter(x=>x.date>=from&&x.date<=to)
  const dailySummary=useMemo(()=>{
   const rows=[]
@@ -80,6 +104,7 @@ export default function Cashbox({orgId,branchId}) {
    <div className="cash-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
    {error&&<div className="alert error">{error}</div>}
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>موجودی صندوق ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'موجودی افتتاحیه قدیمی':'شروع صندوق از صفر'}</small></div>)}</div>
+   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'bank'+c}><span>مانده بانک و حواله ({c})</span><strong>{fmt(bankHawalaSummary[c].balance,c)}</strong><small>دریافتی: {fmt(bankHawalaSummary[c].received,c)} | پرداختی: {fmt(bankHawalaSummary[c].paid,c)}</small></div>)}</div>
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'in'+c}><span>دریافت این دوره ({c})</span><strong>{fmt(summary[c].periodIn,c)}</strong></div>)}{['AFN','USD'].map(c=><div className="cash-card" key={'out'+c}><span>پرداخت این دوره ({c})</span><strong>{fmt(summary[c].periodOut,c)}</strong></div>)}</div>
    <div className="panel-head"><div><h3>خلاصه روزانه صندوق</h3><p>دریافت، پرداخت و مانده پایان هر روز به تفکیک ارز</p></div></div>
    <div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>ارز</th><th>دریافت روز</th><th>پرداخت روز</th><th>مانده پایان روز</th></tr></thead><tbody>
@@ -91,7 +116,7 @@ export default function Cashbox({orgId,branchId}) {
     {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?<span className="status active-status"><ArrowDownLeft size={13}/> دریافت</span>:r.type==='out'?<span className="status"><ArrowUpRight size={13}/> پرداخت</span>:'افتتاحیه'}</td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}
     {!visible.length&&<tr><td colSpan="6">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
    </tbody></table></div>
-   <div className="cash-note">گردش صندوق فقط از اسناد عملیاتی ثبت‌شده (فروش نقدی، رسید نقدی مشتری، خرید و مصارف نقدی، پرداخت نقدی فروشنده و برگشتی نقدی) محاسبه می‌شود؛ ثبت دستی موجودی یا حرکت صندوق مجاز نیست. صندوق در آغاز صفر است و فقط رسید نقدی معتبر آن را افزایش می‌دهد. حواله و پرداخت بانکی در صندوق نقدی حساب نمی‌شود. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود. ارزها جداگانه محاسبه می‌شوند.</div>
+   <div className="cash-note">گردش صندوق فقط از اسناد عملیاتی ثبت‌شده (فروش نقدی، رسید نقدی مشتری، خرید و مصارف نقدی، پرداخت نقدی فروشنده و برگشتی نقدی) محاسبه می‌شود؛ ثبت دستی موجودی یا حرکت صندوق مجاز نیست. صندوق در آغاز صفر است و فقط رسید نقدی معتبر آن را افزایش می‌دهد. مبالغ بانک و حواله جداگانه در بخش «مانده بانک و حواله» نمایش داده می‌شود و با موجودی پول نقد جمع نمی‌گردد. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود. ارزها جداگانه محاسبه می‌شوند.</div>
   </div>
  </div>
 }
