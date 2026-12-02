@@ -5,7 +5,7 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 const fmt=n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:3}).format(Number(n||0))
 export default function StockTransfers({orgId,branchId,warehouses,products,onRefresh}){
  const requestKeyRef=useRef(typeof window!=='undefined'?window.localStorage.getItem('dawshessb_transfer_request_key'):null)
- function resetRequestKey(){resetRequestKey();try{window.localStorage.removeItem('dawshessb_transfer_request_key')}catch{}}
+ function resetRequestKey(){requestKeyRef.current=null;try{window.localStorage.removeItem('dawshessb_transfer_request_key')}catch{}}
  const [fromId,setFromId]=useState(''),[toId,setToId]=useState(''),[batches,setBatches]=useState([]),[batchId,setBatchId]=useState(''),[qty,setQty]=useState('1'),[items,setItems]=useState([]),[date,setDate]=useState(today()),[note,setNote]=useState(''),[history,setHistory]=useState([]),[historyItems,setHistoryItems]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[selectedTransfer,setSelectedTransfer]=useState(null)
  const name=id=>products.find(p=>p.id===id)?.name||'جنس', selected=batches.find(x=>x.batch_id===batchId), total=items.reduce((s,x)=>s+Number(x.quantity||0),0)
  const byTransfer=useMemo(()=>historyItems.reduce((a,x)=>({...a,[x.transfer_id]:[...(a[x.transfer_id]||[]),x]}),{}),[historyItems])
