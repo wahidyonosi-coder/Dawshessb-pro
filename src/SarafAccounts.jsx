@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { Plus, RefreshCw, Printer, Trash2, ArrowDownLeft, ArrowUpRight, Wallet, Search } from 'lucide-react'
+import { Plus, RefreshCw, Printer, Trash2, ArrowDownLeft, ArrowUpRight, Wallet, Search, ArrowLeftRight } from 'lucide-react'
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
