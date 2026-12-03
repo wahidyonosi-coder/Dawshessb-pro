@@ -25,7 +25,8 @@ export default function Cashbox({orgId,branchId}) {
    supabase.from('return_payments').select('id,return_kind,payment_date,amount,currency,payment_method,description').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('payment_date',to),
    supabase.from('sales').select('id,sale_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('sale_date',to),
    supabase.from('purchases').select('id,purchase_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('purchase_date',to),
-   supabase.from('expenses').select('id,expense_date,amount,currency,payment_method,description,category').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('expense_date',to)
+   supabase.from('expenses').select('id,expense_date,amount,currency,payment_method,description,category').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('expense_date',to),
+   supabase.from('saraf_transactions').select('id,saraf_id,transaction_date,transaction_type,amount,currency,reference_no,transfer_number,description,saraf_accounts(name)').eq('org_id',orgId).eq('branch_id',branchId).lte('transaction_date',to)
   ])
   const failed=[e,rp,cp,sp,allocations,ret,sales,purchases,expenses,saraf].find(r=>r.error)
   if(failed){setError(failed.error.message||'بارگذاری صندوق انجام نشد.');setBusy(false);return}
