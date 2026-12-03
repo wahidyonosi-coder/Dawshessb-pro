@@ -96,7 +96,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     return {
       days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency)),
       purchases:netPurchases,sales:totalsByCurrency(data.sales),expenses:totalsByCurrency(data.expenses,'amount'),
-      receipts:{...totalsByCurrency(data.sales,'paid')},payments:totalsByCurrency(data.supplierPayments,'amount'),
+      receipts:(()=>{const a=totalsByCurrency(data.customerPayments,'amount');const b=totalsByCurrency(data.sales,'paid');Object.entries(b).forEach(([c,n])=>a[c]=(a[c]||0)+n);return a})(),payments:totalsByCurrency(data.supplierPayments,'amount'),
       purchaseReturns:totalsByCurrency(data.purchaseReturns),salesReturns:totalsByCurrency(data.salesReturns),
       cashIn:(()=>{const a=totalsByCurrency(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount');const b=totalsByCurrency(data.sales.filter(x=>x.payment_method==='cash'),'paid');Object.entries(b).forEach(([c,n])=>a[c]=(a[c]||0)+n);return a})(),
       cashOut:totalsByCurrency(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
