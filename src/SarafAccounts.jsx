@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase'
+import { Plus, RefreshCw, Printer, Trash2, ArrowDownLeft, ArrowUpRight, Wallet, Search } from 'lucide-react'
+
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const fmt=(n,c='AFN')=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(n||0))+' '+c
+const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+const blank=()=>({transaction_date:today(),transaction_type:'receipt',amount:'',currency:'AFN',reference_no:'',transfer_number:'',description:''})
+
+export default function SarafAccounts({orgId,branchId}) {
+ const [accounts,setAccounts]=useState([])
+ const [transactions,setTransactions]=useState([])
+ const [selected,setSelected]=useState('')
+ const [search,setSearch]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [saving,setSaving]=useState(false)
+ const [error,setError]=useState('')
+ const [notice,setNotice]=useState('')
+ const [accountName,setAccountName]=useState('')
+ const [accountPhone,setAccountPhone]=useState('')
+ const [accountNotes,setAccountNotes]=useState('')
+ const [showAccountForm,setShowAccountForm]=useState(false)
+ const [showEntryForm,setShowEntryForm]=useState(false)
+ const [form,setForm]=useState(blank())
+
+ const load=useCallback(async()=>{
+  if(!orgId||!branchId)return
+  setBusy(true);setError('')
+  const [a,t]=await Promise.all([
+   supabase.from('saraf_accounts').select('id,name,phone,notes,is_active').eq('org_id',orgId).eq('branch_id',branchId).eq('is_active',true).order('name'),
+   supabase.from('saraf_transactions').select('id,saraf_id,transaction_date,transaction_type,amount,currency,reference_no,transfer_number,description,created_at').eq('org_id',orgId).eq('branch_id',branchId).order('transaction_date',{ascending:false}).order('created_at',{ascending:false})
+  ])
+  if(a.error||t.error){setError(a.error?.message||t.error?.message||'بارگذاری معلومات انجام نشد.');setBusy(false);return}
+  setAccounts(a.data||[]);setTransactions(t.data||[])
+  setSelected(old=>(a.data||[]).some(x=>x.id===old)?old:(a.data||[])[0]?.id||'')
+  setBusy(false)
+ },[orgId,branchId])
+ useEffect(()=>{load()},[load])
+
+ const filteredAccounts=accounts.filter(a=>a.name.toLowerCase().includes(search.trim().toLowerCase())||String(a.phone||'').includes(search.trim()))
+ const visible=useMemo(()=>transactions.filter(x=>x.saraf_id===selected),[transactions,selected])
+ const balances=useMemo(()=>{
+  const result={}
+  for(const a of accounts)result[a.id]={AFN:0,USD:0}
+  for(const x of transactions){
+   if(!result[x.saraf_id])continue
+   const c=x.currency||'AFN'
+   result[x.saraf_id][c]=(result[x.saraf_id][c]||0)+(x.transaction_type==='withdrawal'?1:-1)*Number(x.amount||0)
+  }
+  return result
+ },[accounts,transactions])
+ const totals=useMemo(()=>{
+  const out={AFN:{received:0,paid:0,balance:0},USD:{received:0,paid:0,balance:0}}
+  visible.forEach(x=>{const c=x.currency||'AFN';if(!out[c])return;if(x.transaction_type==='receipt')out[c].received+=Number(x.amount||0);else out[c].paid+=Number(x.amount||0)})
+  Object.keys(out).forEach(c=>out[c].balance=out[c].paid-out[c].received)
+  return out
+ },[visible])
+ const account=accounts.find(x=>x.id===selected)
+
+ async function addAccount(e){
+  e.preventDefault()
+  if(!accountName.trim()){setError('نام صراف را بنویسید.');return}
+  setSaving(true);setError('')
+  const {error}=await supabase.from('saraf_accounts').insert({org_id:orgId,branch_id:branchId,name:accountName.trim(),phone:accountPhone.trim()||null,notes:accountNotes.trim()||null})
+  if(error)setError(error.message)
+  else{setAccountName('');setAccountPhone('');setAccountNotes('');setShowAccountForm(false);setNotice('صراف جدید ثبت شد.');await load()}
+  setSaving(false)
+ }
+ async function addTransaction(e){
+  e.preventDefault()
+  if(!selected){setError('ابتدا صراف را انتخاب کنید.');return}
+  if(!(Number(form.amount)>0)){setError('مبلغ باید بیشتر از صفر باشد.');return}
+  if(form.transaction_type==='receipt'&&form.transfer_number.trim()===''){/* شماره حواله اختیاری است */}
+  setSaving(true);setError('')
+  const payload={org_id:orgId,branch_id:branchId,saraf_id:selected,transaction_date:form.transaction_date,transaction_type:form.transaction_type,amount:Number(form.amount),currency:form.currency,reference_no:form.reference_no.trim()||null,transfer_number:form.transfer_number.trim()||null,description:form.description.trim()||null}
+  const {error}=await supabase.from('saraf_transactions').insert(payload)
+  if(error)setError(error.message)
+  else{setForm(blank());setShowEntryForm(false);setNotice('معامله صراف ثبت شد.');await load()}
+  setSaving(false)
+ }
+ async function removeTransaction(id){
+  if(!window.confirm('این معامله صراف حذف شود؟'))return
+  const {error}=await supabase.from('saraf_transactions').delete().eq('id',id)
+  if(error)setError(error.message);else{setNotice('معامله حذف شد.');await load()}
+ }
+ function printLedger(){
+  const w=window.open('','_blank');if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
+  const rows=visible.slice().reverse().map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(x.transaction_date)+'</td><td>'+(x.transaction_type==='receipt'?'رسید از صراف':'برداشت به صراف')+'</td><td>'+safe(x.reference_no||'—')+'</td><td>'+safe(x.transfer_number||'—')+'</td><td>'+safe(x.description||'—')+'</td><td>'+fmt(x.amount,x.currency)+'</td></tr>').join('')
+  const balance=balances[selected]||{AFN:0,USD:0}
+  w.document.write('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>صورت‌حساب صراف</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#172033}h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #cbd5e1;padding:9px;text-align:right}th{background:#e8eef7}.sum{margin:15px 0;padding:12px;background:#f8fafc}@media print{button{display:none}}</style><h2>صورت‌حساب صراف</h2><p>نام صراف: <b>'+safe(account?.name||'')+'</b>　 تاریخ چاپ: '+safe(today())+'</p><div class="sum">باقی‌داری نزد صراف: <b>'+fmt(balance.AFN,'AFN')+'</b>　 |　 <b>'+fmt(balance.USD,'USD')+'</b></div><table><thead><tr><th>شماره</th><th>تاریخ</th><th>نوع معامله</th><th>شماره رسید</th><th>شماره حواله</th><th>توضیحات</th><th>مبلغ</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=()=>window.print()<\/script></html>')
+  w.document.close()
+ }
+
+ return <div className="stack">
+  <style>{`.saraf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.saraf-tools{display:flex;gap:8px;flex-wrap:wrap}.saraf-tools button,.saraf-actions button{border:1px solid #cbd5e1;background:white;color:#243b63;border-radius:9px;padding:9px 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.saraf-tools .primary{background:#243b63;color:white;border-color:#243b63}.saraf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.saraf-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:white;min-width:0}.saraf-card small{display:block;color:#64748b;margin-bottom:7px}.saraf-card b{font-size:18px;overflow-wrap:anywhere}.saraf-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.saraf-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}.saraf-form input,.saraf-form select,.saraf-form textarea,.saraf-search{border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:white;color:#172033;min-width:0}.saraf-form .wide{grid-column:1/-1}.saraf-list{display:grid;gap:7px}.saraf-account{width:100%;text-align:right;border:1px solid #e2e8f0;background:white;padding:11px;border-radius:9px;cursor:pointer;color:#172033}.saraf-account.active{border-color:#355b91;background:#eff6ff}.saraf-account small{display:block;color:#64748b;margin-top:4px}.saraf-table{width:100%;border-collapse:collapse;min-width:720px}.saraf-table th,.saraf-table td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:13px}.saraf-table th{background:#f8fafc;color:#475569}.saraf-positive{color:#15803d}.saraf-negative{color:#b45309}@media(max-width:760px){.saraf-grid{grid-template-columns:1fr}.saraf-form{grid-template-columns:1fr}.saraf-form .wide{grid-column:auto}.saraf-card b{font-size:16px}}`}</style>
+  <div className="panel">
+   <div className="saraf-head"><div><h3>حساب صراف</h3><p>ثبت رسید، برداشت و باقی‌داری هر صراف</p></div><div className="saraf-tools"><button onClick={load}><RefreshCw size={15}/> تازه‌سازی</button><button onClick={()=>setShowAccountForm(v=>!v)}><Plus size={16}/> صراف جدید</button></div></div>
+   {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
+   {showAccountForm&&<form className="saraf-form" onSubmit={addAccount}><label>نام صراف<input value={accountName} onChange={e=>setAccountName(e.target.value)} required placeholder="نام صراف"/></label><label>شماره تماس<input value={accountPhone} onChange={e=>setAccountPhone(e.target.value)} placeholder="شماره تماس"/></label><label>یادداشت<input value={accountNotes} onChange={e=>setAccountNotes(e.target.value)} placeholder="توضیحات"/></label><div className="wide saraf-tools"><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت صراف'}</button><button type="button" onClick={()=>setShowAccountForm(false)}>لغو</button></div></form>}
+  </div>
+  <div className="panel">
+   <div className="saraf-head"><h3>فهرست صراف‌ها</h3><input className="saraf-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="جستجوی صراف..."/></div>
+   <div className="saraf-list" style={{marginTop:12}}>{filteredAccounts.map(a=><button key={a.id} className={'saraf-account '+(selected===a.id?'active':'')} onClick={()=>setSelected(a.id)}><b>{a.name}</b><small>{a.phone||'بدون شماره تماس'}　 |　 باقی AFN: {fmt(balances[a.id]?.AFN||0,'AFN')}　 USD: {fmt(balances[a.id]?.USD||0,'USD')}</small></button>)}{!filteredAccounts.length&&<p>صرافی ثبت نشده است؛ از گزینه «صراف جدید» استفاده کنید.</p>}</div>
+  </div>
+  {selected&&<><div className="panel">
+   <div className="saraf-head"><div><h3>گردش حساب: {account?.name}</h3><p>باقی مثبت یعنی پول دواخانه نزد صراف است؛ باقی منفی یعنی صراف به دواخانه بدهکار است.</p></div><div className="saraf-tools"><button onClick={()=>{setForm({...blank(),transaction_type:'receipt'});setShowEntryForm(true)}}><ArrowDownLeft size={15}/> رسید از صراف</button><button onClick={()=>{setForm({...blank(),transaction_type:'withdrawal'});setShowEntryForm(true)}}><ArrowUpRight size={15}/> برداشت به صراف</button><button onClick={printLedger}><Printer size={15}/> چاپ</button></div></div>
+   <div className="saraf-grid" style={{marginTop:14}}><div className="saraf-card"><small>دریافت از صراف در معاملات ثبت‌شده</small><b>{fmt(totals.AFN.received,'AFN')} / {fmt(totals.USD.received,'USD')}</b></div><div className="saraf-card"><small>برداشت و تحویل به صراف</small><b>{fmt(totals.AFN.paid,'AFN')} / {fmt(totals.USD.paid,'USD')}</b></div><div className="saraf-card"><small>باقی‌داری فعلی نزد صراف</small><b>{fmt(balances[selected]?.AFN||0,'AFN')} / {fmt(balances[selected]?.USD||0,'USD')}</b></div></div>
+   {showEntryForm&&<form className="saraf-form" onSubmit={addTransaction}>
+    <label>نوع معامله<select value={form.transaction_type} onChange={e=>setForm({...form,transaction_type:e.target.value})}><option value="receipt">رسید از صراف (پول دریافت شد)</option><option value="withdrawal">برداشت به صراف (پول تحویل شد)</option></select></label>
+    <label>تاریخ<input type="date" value={form.transaction_date} onChange={e=>setForm({...form,transaction_date:e.target.value})} required/></label>
+    <label>مبلغ<input type="number" min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} required placeholder="مبلغ"/></label>
+    <label>ارز<select value={form.currency} onChange={e=>setForm({...form,currency:e.target.value})}><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
+    <label>شماره رسید<input value={form.reference_no} onChange={e=>setForm({...form,reference_no:e.target.value})} placeholder="شماره رسید"/></label>
+    <label>شماره حواله<input value={form.transfer_number} onChange={e=>setForm({...form,transfer_number:e.target.value})} placeholder="شماره حواله"/></label>
+    <label className="wide">توضیحات<input value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="توضیحات معامله"/></label>
+    <div className="wide saraf-tools"><button className="primary" disabled={saving}>{saving?'در حال ثبت...':'ثبت معامله'}</button><button type="button" onClick={()=>setShowEntryForm(false)}>لغو</button></div>
+   </form>}
+  </div>
+  <div className="panel"><div className="saraf-head"><h3>رسیدها و برداشت‌ها</h3><span>{visible.length} معامله</span></div><div style={{overflowX:'auto',marginTop:10}}><table className="saraf-table"><thead><tr><th>تاریخ</th><th>نوع</th><th>شماره رسید</th><th>شماره حواله</th><th>توضیحات</th><th>مبلغ</th><th>عملیات</th></tr></thead><tbody>{visible.map(x=><tr key={x.id}><td>{x.transaction_date}</td><td>{x.transaction_type==='receipt'?'رسید از صراف':'برداشت به صراف'}</td><td>{x.reference_no||'—'}</td><td>{x.transfer_number||'—'}</td><td>{x.description||'—'}</td><td className={x.transaction_type==='receipt'?'saraf-positive':'saraf-negative'}>{fmt(x.amount,x.currency)}</td><td><button className="icon-btn" title="حذف معامله" onClick={()=>removeTransaction(x.id)}><Trash2 size={15}/></button></td></tr>)}{!visible.length&&<tr><td colSpan="7">برای این صراف هنوز معامله‌ای ثبت نشده است.</td></tr>}</tbody></table></div></div></>}
+  {busy&&<p>در حال بارگذاری...</p>}
+ </div>
+}
