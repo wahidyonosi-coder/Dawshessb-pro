@@ -14,6 +14,7 @@ import StockReports from './StockReports'
 import PartyAccountReport from './PartyAccountReport'
 import DailySummaryReport from './DailySummaryReport'
 import Cashbox from './Cashbox'
+import SarafAccounts from './SarafAccounts'
 import HawalaReport from './HawalaReport'
 import PurchaseForecast from './PurchaseForecast'
 import SmartAssistant from './SmartAssistant'
@@ -46,6 +47,7 @@ const navGroups = [
   ]},
   { id:'finance', label:'مالی و گزارش‌ها', icon:Activity, items:[
     { id:'cashbox', label:'صندوق نقدی دواخانه', icon:Wallet },
+    { id:'saraf-accounts', label:'حساب صراف', icon:ArrowLeftRight },
     { id:'expenses', label:'مصارف دواخانه', icon:FilePlus2 },
     { id:'profit-loss', label:'گزارش سود و زیان', icon:Activity },
     { id:'daily-summary', label:'گزارش جامع روزانه و ماهانه', icon:CalendarDays },
@@ -1007,6 +1009,7 @@ export default function App() {
         {page==='daily-summary'&&<DailySummaryReport orgId={org?.id} branchId={branchId} />}
         {page==='hawala-report'&&<HawalaReport orgId={org?.id} branchId={branchId} />}
         {page==='cashbox'&&<Cashbox orgId={org?.id} branchId={branchId} />}
+        {page==='saraf-accounts'&&<SarafAccounts orgId={org?.id} branchId={branchId} />}
         {page==='purchase-forecast'&&<PurchaseForecast orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} stock={stock} parties={parties} onCreatePurchase={(supplierId,items)=>{if(savedTransactionDraft){setError('یک فورم نیمه‌کاره موجود است؛ ابتدا آن را بازیابی یا حذف کنید.');return}setLines(items);setPurchaseForm({supplier_id:supplierId,invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''});setModal('purchase');setError('');}}/>}
         {page==='customer-receipts'&&(
           <div className="stack">
