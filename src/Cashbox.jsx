@@ -10,13 +10,13 @@ const dateOf=v=>String(v||'').slice(0,10)
 
 export default function Cashbox({orgId,branchId}) {
  const [from,setFrom]=useState(firstDay()),[to,setTo]=useState(today())
- const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[],customerPayments:[],supplierPayments:[],sarafTransactions:[]})
+ const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[],customerPayments:[],supplierPayments:[],sarafTransactions:[],sarafExchanges:[]})
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[showHawala,setShowHawala]=useState(false)
  const load=useCallback(async()=>{
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
   setBusy(true);setError('')
-  const [e,rp,cp,sp,allocations,ret,sales,purchases,expenses,saraf]=await Promise.all([
+  const [e,rp,cp,sp,allocations,ret,sales,purchases,expenses,saraf,sarafExchanges]=await Promise.all([
    supabase.from('cashbox_entries').select('id,entry_date,entry_type,category,description,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).lte('entry_date',to).order('entry_date',{ascending:false}),
    supabase.from('return_payments').select('id,return_kind,return_id,payment_date,amount,currency,description').eq('org_id',orgId).eq('branch_id',branchId).eq('payment_method','cash').lte('payment_date',to),
    supabase.from('customer_payments').select('id,sale_id,payment_date,amount,currency,payment_method,receipt_no,notes').eq('org_id',orgId).eq('branch_id',branchId),
@@ -26,9 +26,10 @@ export default function Cashbox({orgId,branchId}) {
    supabase.from('sales').select('id,sale_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('sale_date',to),
    supabase.from('purchases').select('id,purchase_date,paid,currency,payment_method').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').in('payment_method',['bank','hawala']).lte('purchase_date',to),
    supabase.from('expenses').select('id,expense_date,amount,currency,payment_method,description,category').eq('org_id',orgId).eq('branch_id',branchId).in('payment_method',['bank','hawala']).lte('expense_date',to),
-   supabase.from('saraf_transactions').select('id,saraf_id,transaction_date,transaction_type,amount,currency,reference_no,transfer_number,description,saraf_accounts(name)').eq('org_id',orgId).eq('branch_id',branchId).lte('transaction_date',to)
+   supabase.from('saraf_transactions').select('id,saraf_id,transaction_date,transaction_type,amount,currency,reference_no,transfer_number,description,saraf_accounts(name)').eq('org_id',orgId).eq('branch_id',branchId).lte('transaction_date',to),
+   supabase.from('saraf_exchanges').select('id,saraf_id,transaction_date,from_currency,from_amount,to_currency,to_amount,reference_no,transfer_number,description,saraf_accounts(name)').eq('org_id',orgId).eq('branch_id',branchId).lte('transaction_date',to)
   ])
-  const failed=[e,rp,cp,sp,allocations,ret,sales,purchases,expenses,saraf].find(r=>r.error)
+  const failed=[e,rp,cp,sp,allocations,ret,sales,purchases,expenses,saraf,sarafExchanges].find(r=>r.error)
   if(failed){setError(failed.error.message||'بارگذاری صندوق انجام نشد.');setBusy(false);return}
   const bankHawala=[
    ...(cp.data||[]).filter(x=>dateOf(x.payment_date)<=to&&['bank','hawala'].includes(x.payment_method)).map(x=>({...x,date:x.payment_date,type:'in',label:x.payment_method==='bank'?'دریافت بانکی از مشتری':'حواله دریافتی مشتری',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),transfer_number:(x.notes||'').match(/شماره حواله:\s*([^|]+)/)?.[1]?.trim()||''})),
@@ -38,7 +39,7 @@ export default function Cashbox({orgId,branchId}) {
    ...(purchases.data||[]).map(x=>{const linked=(sp.data||[]).filter(p=>p.purchase_id===x.id).reduce((n,p)=>n+Number(p.amount||0),0);return {...x,date:x.purchase_date,type:'out',amount:Math.max(0,Number(x.paid||0)-linked),label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'}}),
    ...(expenses.data||[]).map(x=>({...x,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله'}))
   ].filter(x=>Number(x.amount||0)>0)
-  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>['cash','hawala'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[]})
+  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>['cash','hawala'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[],sarafExchanges:sarafExchanges.data||[]})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
@@ -50,6 +51,7 @@ export default function Cashbox({orgId,branchId}) {
   
   data.returnPayments.forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
    ;(data.sarafTransactions||[]).forEach(x=>a.push({id:'saraf-'+x.id,date:dateOf(x.transaction_date),type:x.transaction_type==='receipt'?'in':'out',label:x.transaction_type==='receipt'?'رسید دریافت از صراف':'برداشت و تحویل به صراف',details:[x.saraf_accounts?.name?'صراف: '+x.saraf_accounts.name:'',x.reference_no?'رسید '+x.reference_no:'',x.transfer_number?'حواله '+x.transfer_number:'',x.description||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
+   ;(data.sarafExchanges||[]).forEach(x=>{const details=['تبادله اسعار',x.saraf_accounts?.name?'صراف: '+x.saraf_accounts.name:'',x.reference_no?'رسید '+x.reference_no:'',x.transfer_number?'حواله '+x.transfer_number:'',x.description||''].filter(Boolean).join(' | ');a.push({id:'saraf-exchange-out-'+x.id,date:dateOf(x.transaction_date),type:'out',label:'پرداخت '+x.from_currency+' برای تبادله',details,amount:Number(x.from_amount||0),currency:x.from_currency});a.push({id:'saraf-exchange-in-'+x.id,date:dateOf(x.transaction_date),type:'in',label:'دریافت '+x.to_currency+' از تبادله',details,amount:Number(x.to_amount||0),currency:x.to_currency})})
   return a.sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id))
  },[data])
  const summary=useMemo(()=>{
