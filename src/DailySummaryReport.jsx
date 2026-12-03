@@ -144,7 +144,7 @@ export default function DailySummaryReport({orgId,branchId}) {
       </div>
       <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':mode==='monthly'?'ماه':'سال'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>رسید از صراف</th><th>برداشت به صراف</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
         {rows.map((r,i)=><tr key={r.date+'|'+r.currency}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.sarafReceipts,r.currency)}</td><td>{fmt(r.sarafWithdrawals,r.currency)}</td><td>{fmt(r.expenses,r.currency)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
-        {!rows.length&&<tr><td colSpan="10">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
+        {!rows.length&&<tr><td colSpan="12">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
       </tbody></table></div>
       <div className="dsr-note">ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند. روش پرداخت برای مصارف و پرداخت اولیه بل‌های خرید و فروش در دیتابیس ثبت نشده است؛ بنابراین «خالص نقد ثبت‌شده» فقط دریافت‌ها و پرداخت‌هایی را نشان می‌دهد که روش آن‌ها صریحاً «نقد» ثبت شده باشد. این رقم موجودی واقعی صندوق نیست؛ برای محاسبه موجودی نقدی واقعی باید موجودی افتتاحیه صندوق و روش پرداخت مصارف نیز ثبت شود.</div>
     </div>
