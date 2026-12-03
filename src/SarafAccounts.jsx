@@ -62,9 +62,10 @@ export default function SarafAccounts({orgId,branchId}) {
  const totals=useMemo(()=>{
   const out={AFN:{received:0,paid:0,balance:0},USD:{received:0,paid:0,balance:0}}
   visible.forEach(x=>{const c=x.currency||'AFN';if(!out[c])return;if(x.transaction_type==='receipt')out[c].received+=Number(x.amount||0);else out[c].paid+=Number(x.amount||0)})
+  exchanges.filter(x=>x.saraf_id===selected).forEach(x=>{out[x.from_currency].paid+=Number(x.from_amount||0);out[x.to_currency].received+=Number(x.to_amount||0)})
   Object.keys(out).forEach(c=>out[c].balance=out[c].paid-out[c].received)
   return out
- },[visible])
+ },[visible,exchanges,selected])
  const account=accounts.find(x=>x.id===selected)
 
  async function addAccount(e){
