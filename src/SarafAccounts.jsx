@@ -54,8 +54,8 @@ export default function SarafAccounts({orgId,branchId}) {
   }
   for(const x of exchanges){
    if(!result[x.saraf_id])continue
-   result[x.saraf_id][x.from_currency]-=Number(x.from_amount||0)
-   result[x.saraf_id][x.to_currency]+=Number(x.to_amount||0)
+   result[x.saraf_id][x.from_currency]+=Number(x.from_amount||0)
+   result[x.saraf_id][x.to_currency]-=Number(x.to_amount||0)
   }
   return result
  },[accounts,transactions,exchanges])
