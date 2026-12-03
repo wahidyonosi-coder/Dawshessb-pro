@@ -39,7 +39,7 @@ export default function Cashbox({orgId,branchId}) {
    ...(purchases.data||[]).map(x=>{const linked=(sp.data||[]).filter(p=>p.purchase_id===x.id).reduce((n,p)=>n+Number(p.amount||0),0);return {...x,date:x.purchase_date,type:'out',amount:Math.max(0,Number(x.paid||0)-linked),label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'}}),
    ...(expenses.data||[]).map(x=>({...x,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله'}))
   ].filter(x=>Number(x.amount||0)>0)
-  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>['cash','hawala'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[],sarafExchanges:sarafExchanges.data||[]})
+  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>['cash','hawala','bank'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>['cash','hawala','bank'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[],sarafExchanges:sarafExchanges.data||[]})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
@@ -47,7 +47,8 @@ export default function Cashbox({orgId,branchId}) {
   const a=[]
   data.entries.forEach(x=>a.push({id:'cashbox-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
    ;(data.customerPayments||[]).forEach(x=>a.push({id:'customer-receipt-'+x.id,date:dateOf(x.payment_date),type:'in',label:x.payment_method==='hawala'?'دریافت حواله از مشتری':'دریافت نقدی از مشتری',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
-   ;(data.supplierPayments||[]).forEach(x=>a.push({id:'supplier-cash-'+x.id,date:dateOf(x.payment_date),type:'out',label:'پرداخت نقدی به فروشنده',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
+   ;(data.supplierPayments||[]).forEach(x=>a.push({id:'supplier-payment-'+x.id,date:dateOf(x.payment_date),type:'out',label:x.payment_method==='cash'?'پرداخت نقدی به فروشنده':x.payment_method==='bank'?'پرداخت بانکی به فروشنده':'حواله پرداختی به فروشنده',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
+   ;(data.bankHawala||[]).filter(x=>!['دریافت بانکی از مشتری','حواله دریافتی مشتری','پرداخت بانکی به فروشنده','حواله پرداختی به فروشنده'].includes(x.label)).forEach(x=>a.push({id:'bank-hawala-'+x.id,date:dateOf(x.date),type:x.type,label:x.label,details:x.details||x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   
   data.returnPayments.forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
    ;(data.sarafTransactions||[]).forEach(x=>a.push({id:'saraf-'+x.id,date:dateOf(x.transaction_date),type:x.transaction_type==='receipt'?'in':'out',label:x.transaction_type==='receipt'?'رسید دریافت از صراف':'برداشت و تحویل به صراف',details:[x.saraf_accounts?.name?'صراف: '+x.saraf_accounts.name:'',x.reference_no?'رسید '+x.reference_no:'',x.transfer_number?'حواله '+x.transfer_number:'',x.description||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
@@ -132,7 +133,7 @@ export default function Cashbox({orgId,branchId}) {
     {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?<span className="status active-status"><ArrowDownLeft size={13}/> دریافت</span>:r.type==='out'?<span className="status"><ArrowUpRight size={13}/> پرداخت</span>:'افتتاحیه'}</td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}
     {!visible.length&&<tr><td colSpan="6">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
    </tbody></table></div>
-   <div className="cash-note">مجموع صندوق شامل دریافت نقدی و حواله، منهای پرداخت نقدی و حواله‌ای است. بانک جداگانه محاسبه می‌شود و به مجموع صندوق اضافه نمی‌گردد. برای هر حواله شماره حواله در رسید و گزارش ثبت می‌شود. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود. ارزها جداگانه محاسبه می‌شوند.</div>
+   <div className="cash-note">مجموع صندوق شامل دریافت و پرداخت نقدی، بانکی و حواله‌ای است. پرداخت‌ها و دریافت‌های اولیه بل‌ها نیز پس از کسر رسیدهای مرتبط، فقط یک‌بار محاسبه می‌شوند. برای هر حواله شماره حواله در رسید و گزارش ثبت می‌شود. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود. ارزها جداگانه محاسبه می‌شوند.</div>
   </div>
  </div>
 }
