@@ -43,7 +43,7 @@ export default function Cashbox({orgId,branchId}) {
  useEffect(()=>{load()},[load])
  const ledger=useMemo(()=>{
   const a=[]
-  data.entries.filter(x=>!['دریافت اولیه فروش','پرداخت اولیه خرید'].includes(x.category)).forEach(x=>a.push({id:'manual-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
+  data.entries.forEach(x=>a.push({id:'cashbox-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   data.returnPayments.forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN'}))
   return a.sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id))
  },[data])
