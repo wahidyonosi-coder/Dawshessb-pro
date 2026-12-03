@@ -26,7 +26,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     setBusy(true);setError('')
     const [p,s,e,cp,sp,pr,sr]=await Promise.all([
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('purchase_date',from).lte('purchase_date',to).order('purchase_date'),
-      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to).order('sale_date'),
+      supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,payment_method,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to).order('sale_date'),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
       supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
@@ -82,7 +82,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     const grouped={}
     const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,purchaseReturns:0,salesReturns:0};grouped[k][key]+=Number(amount||0)}
     data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total,x.currency||'AFN'))
-    data.sales.forEach(x=>add(x.sale_date,'sales',x.total,x.currency||'AFN'))
+    data.sales.forEach(x=>{add(x.sale_date,'sales',x.total,x.currency||'AFN');add(x.sale_date,'customerReceipts',x.paid,x.currency||'AFN')})
     data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount,x.currency||'AFN'))
     data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount,x.currency||'AFN'))
     data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount,x.currency||'AFN'))
@@ -96,9 +96,9 @@ export default function DailySummaryReport({orgId,branchId}) {
     return {
       days:Object.values(grouped).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency)),
       purchases:netPurchases,sales:totalsByCurrency(data.sales),expenses:totalsByCurrency(data.expenses,'amount'),
-      receipts:totalsByCurrency(data.customerPayments,'amount'),payments:totalsByCurrency(data.supplierPayments,'amount'),
+      receipts:{...totalsByCurrency(data.sales,'paid')},payments:totalsByCurrency(data.supplierPayments,'amount'),
       purchaseReturns:totalsByCurrency(data.purchaseReturns),salesReturns:totalsByCurrency(data.salesReturns),
-      cashIn:totalsByCurrency(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount'),
+      cashIn:(()=>{const a=totalsByCurrency(data.customerPayments.filter(x=>x.payment_method==='cash'),'amount');const b=totalsByCurrency(data.sales.filter(x=>x.payment_method==='cash'),'paid');Object.entries(b).forEach(([c,n])=>a[c]=(a[c]||0)+n);return a})(),
       cashOut:totalsByCurrency(data.supplierPayments.filter(x=>x.payment_method==='cash'),'amount')
     }
   },[data])
