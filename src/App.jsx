@@ -117,8 +117,8 @@ export default function App() {
   const [expenses,setExpenses]=useState([])
   const [selectedExpense,setSelectedExpense]=useState(null)
   const [expenseForm,setExpenseForm]=useState({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
-  const [customerReceiptForm,setCustomerReceiptForm]=useState({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''})
-  const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
+  const [customerReceiptForm,setCustomerReceiptForm]=useState({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',transfer_number:'',notes:''})
+  const [paymentForm,setPaymentForm]=useState({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',transfer_number:'',notes:''})
   const [stats,setStats]=useState({products:0,stock:0,purchases:0,sales:0,purchaseTotal:0,saleTotal:0})
   const [search,setSearch]=useState('')
   const [modal,setModal]=useState('')
@@ -259,8 +259,8 @@ export default function App() {
     setPurchaseForm({supplier_id:'',invoice_no:'',purchase_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setSaleForm({customer_id:'',invoice_no:'',sale_date:today(),currency:'AFN',exchange_rate:'1',payment_type:'cash',payment_method:'cash',paid_amount:''})
     setExpenseForm({expense_date:today(),category:'کرایه دکان',description:'',amount:'',currency:'AFN',exchange_rate:'1',payment_method:'cash'})
-    setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',notes:''})
-    setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',notes:''})
+    setPaymentForm({purchase_id:'',amount:'',payment_date:today(),payment_method:'cash',receipt_no:'',transfer_number:'',notes:''})
+    setCustomerReceiptForm({customer_id:'',currency:'AFN',amount:'',payment_date:today(),payment_method:'cash',transfer_number:'',notes:''})
   }
 
   async function signIn(e) {
@@ -596,7 +596,7 @@ export default function App() {
         p_branch_id:branchId,p_customer_id:customerReceiptForm.customer_id,
         p_currency:customerReceiptForm.currency,p_amount:amount,
         p_payment_date:customerReceiptForm.payment_date||today(),p_receipt_no:null,
-        p_notes:customerReceiptForm.notes||null,p_payment_method:customerReceiptForm.payment_method||'cash'
+        p_notes:[customerReceiptForm.payment_method==='hawala'&&customerReceiptForm.transfer_number?'شماره حواله: '+customerReceiptForm.transfer_number.trim():'',customerReceiptForm.notes||''].filter(Boolean).join(' | ')||null,p_payment_method:customerReceiptForm.payment_method||'cash'
       })
       if(error)throw error
       setNotice('رسید از مجموع حساب مشتری ثبت شد. شماره رسید: '+(data?.receipt_no||'—'))
@@ -621,7 +621,7 @@ export default function App() {
         p_amount:amount,
         p_payment_date:paymentForm.payment_date||today(),
         p_receipt_no:null,
-        p_notes:paymentForm.notes||null,
+        p_notes:[paymentForm.payment_method==='hawala'&&paymentForm.transfer_number?'شماره حواله: '+paymentForm.transfer_number.trim():'',paymentForm.notes||''].filter(Boolean).join(' | ')||null,
         p_payment_method:paymentForm.payment_method||'cash'
       })
       if(error)throw error
@@ -1088,6 +1088,7 @@ export default function App() {
         <Field label="واحد پول"><select required value={customerReceiptForm.currency} onChange={e=>{const next=customerAccountBalances.find(x=>x.party_id===customerReceiptForm.customer_id&&x.currency===e.target.value);setCustomerReceiptForm({...customerReceiptForm,currency:e.target.value,amount:String(next?.remaining_amount||'')})}}><option value="">انتخاب واحد پول</option>{customerAccountBalances.filter(x=>x.party_id===customerReceiptForm.customer_id).map(x=><option key={x.currency} value={x.currency}>{x.currency} · باقی‌داری {money(x.remaining_amount,x.currency)}</option>)}</select></Field>
         <Field label="نوعیت دریافت"><select value={customerReceiptForm.payment_method} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="bank">بانک</option><option value="hawala">حواله</option></select></Field>
         <Field label="مبلغ دریافت"><input type="number" required min="0.01" step="0.01" value={customerReceiptForm.amount} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,amount:e.target.value})}/></Field>
+        {customerReceiptForm.payment_method==='hawala'&&<Field label="شماره حواله"><input required value={customerReceiptForm.transfer_number} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,transfer_number:e.target.value})} placeholder="شماره حواله را درج کنید"/></Field>}
         <Field label="باقی‌مانده حساب مشتری"><input readOnly value={money(customerReceiptRemaining,customerReceiptCurrency)}/></Field>
         <Field label="تاریخ دریافت"><input type="date" required value={customerReceiptForm.payment_date} onChange={e=>setCustomerReceiptForm({...customerReceiptForm,payment_date:e.target.value})}/></Field>
         <Field label="شماره رسید"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7)'}}>به‌صورت خودکار: Rec .01، Rec .02، Rec .03 ...</div></Field>
@@ -1100,6 +1101,7 @@ export default function App() {
         <Field label="بل خرید"><select required value={paymentForm.purchase_id} onChange={e=>setPaymentForm({...paymentForm,purchase_id:e.target.value,amount:String(supplierBills.find(b=>b.invoice_id===e.target.value)?.remaining_amount||'')})}><option value="">انتخاب بل</option>{supplierBills.map(b=><option key={b.invoice_id} value={b.invoice_id}>{b.invoice_no||'—'} · {partyById(b.party_id)?.name||'فروشنده'} · مانده {money(b.remaining_amount,b.currency)}</option>)}</select></Field>
         <Field label="نوعیت پرداخت"><select value={paymentForm.payment_method} onChange={e=>setPaymentForm({...paymentForm,payment_method:e.target.value})}><option value="cash">نقدی</option><option value="hawala">حواله</option></select></Field>
         <Field label="مبلغ پرداخت"><input type="number" required min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></Field>
+        {paymentForm.payment_method==='hawala'&&<Field label="شماره حواله"><input required value={paymentForm.transfer_number} onChange={e=>setPaymentForm({...paymentForm,transfer_number:e.target.value})} placeholder="شماره حواله را درج کنید"/></Field>}
         <Field label="باقی‌مانده بدهی"><input readOnly value={money(supplierPaymentRemaining,supplierPaymentCurrency)}/></Field>
         <Field label="تاریخ پرداخت"><input type="date" required value={paymentForm.payment_date} onChange={e=>setPaymentForm({...paymentForm,payment_date:e.target.value})}/></Field>
         <Field label="شماره رسید"><div className="readonly-field" style={{padding:'10px 12px',border:'1px solid var(--border,#ddd)',borderRadius:8,background:'var(--surface-2,#f7f7f7)'}}>به‌صورت خودکار: Rec .01، Rec .02، Rec .03 ...</div></Field>
