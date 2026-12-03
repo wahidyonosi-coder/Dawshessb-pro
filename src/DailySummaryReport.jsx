@@ -16,7 +16,7 @@ export default function DailySummaryReport({orgId,branchId}) {
   const [from,setFrom]=useState('')
   const [to,setTo]=useState(today())
   const [mode,setMode]=useState('daily')
-  const [data,setData]=useState({purchases:[],sales:[],expenses:[],customerPayments:[],supplierPayments:[],purchaseReturns:[],salesReturns:[]})
+  const [data,setData]=useState({purchases:[],sales:[],expenses:[],customerPayments:[],supplierPayments:[],purchaseReturns:[],salesReturns:[],sarafTransactions:[]})
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
 
@@ -24,16 +24,17 @@ export default function DailySummaryReport({orgId,branchId}) {
     if(!orgId||!branchId||!from)return
     if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
     setBusy(true);setError('')
-    const [p,s,e,cp,sp,pr,sr]=await Promise.all([
+    const [p,s,e,cp,sp,pr,sr,saraf]=await Promise.all([
       supabase.from('purchases').select('id,invoice_no,purchase_date,total,paid,currency,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('purchase_date',from).lte('purchase_date',to).order('purchase_date'),
       supabase.from('sales').select('id,invoice_no,sale_date,total,paid,currency,payment_method,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('sale_date',from).lte('sale_date',to).order('sale_date'),
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
       supabase.from('customer_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('purchase_returns').select('id,purchase_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
-      supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30')
+      supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
+      supabase.from('saraf_transactions').select('id,transaction_date,transaction_type,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).gte('transaction_date',from).lte('transaction_date',to)
     ])
-    const failed=[p,s,e,cp,sp,pr,sr].find(x=>x.error)
+    const failed=[p,s,e,cp,sp,pr,sr,saraf].find(x=>x.error)
     if(failed){setError(failed.error.message||'بارگذاری گزارش انجام نشد.');setBusy(false);return}
     const purchaseIds=[...new Set((pr.data||[]).map(x=>x.purchase_id).filter(Boolean))]
     const saleIds=[...new Set((sr.data||[]).map(x=>x.sale_id).filter(Boolean))]
@@ -49,7 +50,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     const saleCurrencies=new Map((saleCurrencyRes.data||[]).map(x=>[x.id,x.currency||'AFN']))
     const purchaseReturns=(pr.data||[]).map(x=>({...x,currency:purchaseCurrencies.get(x.purchase_id)||'AFN'}))
     const salesReturns=(sr.data||[]).map(x=>({...x,currency:saleCurrencies.get(x.sale_id)||'AFN'}))
-    setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns,salesReturns})
+    setData({purchases:p.data||[],sales:s.data||[],expenses:e.data||[],customerPayments:cp.data||[],supplierPayments:sp.data||[],purchaseReturns,salesReturns,sarafTransactions:saraf.data||[]})
     setBusy(false)
   },[orgId,branchId,from,to])
   useEffect(()=>{
@@ -60,7 +61,7 @@ export default function DailySummaryReport({orgId,branchId}) {
       const sources=[
         ['purchases','purchase_date'],['sales','sale_date'],['expenses','expense_date'],
         ['customer_payments','payment_date'],['supplier_payments','payment_date'],
-        ['purchase_returns','return_date'],['sales_returns','return_date']
+        ['purchase_returns','return_date'],['sales_returns','return_date'],['saraf_transactions','transaction_date']
       ]
       try {
         const results=await Promise.all(sources.map(([table,column])=>supabase.from(table).select(column).eq('org_id',orgId).eq('branch_id',branchId).order(column,{ascending:true}).limit(1)))
@@ -80,12 +81,13 @@ export default function DailySummaryReport({orgId,branchId}) {
 
   const report=useMemo(()=>{
     const grouped={}
-    const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,purchaseReturns:0,salesReturns:0};grouped[k][key]+=Number(amount||0)}
+    const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,sarafReceipts:0,sarafWithdrawals:0,purchaseReturns:0,salesReturns:0};grouped[k][key]+=Number(amount||0)}
     data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total,x.currency||'AFN'))
     data.sales.forEach(x=>{add(x.sale_date,'sales',x.total,x.currency||'AFN');add(x.sale_date,'customerReceipts',x.paid,x.currency||'AFN')})
     data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount,x.currency||'AFN'))
     data.customerPayments.forEach(x=>add(x.payment_date,'customerReceipts',x.amount,x.currency||'AFN'))
     data.supplierPayments.forEach(x=>add(x.payment_date,'supplierPayments',x.amount,x.currency||'AFN'))
+    data.sarafTransactions.forEach(x=>add(x.transaction_date,x.transaction_type==='receipt'?'sarafReceipts':'sarafWithdrawals',x.amount,x.currency||'AFN'))
     data.purchaseReturns.forEach(x=>add(x.return_date,'purchaseReturns',x.total,x.currency||'AFN'))
     data.salesReturns.forEach(x=>add(x.return_date,'salesReturns',x.total,x.currency||'AFN'))
     const grossPurchases=totalsByCurrency(data.purchases)
@@ -110,7 +112,7 @@ export default function DailySummaryReport({orgId,branchId}) {
       const period=mode==='yearly'?d.date.slice(0,4):d.date.slice(0,7)
       const k=period+'|'+d.currency
       if(!groups[k])groups[k]={...d,date:period}
-      else ['purchases','sales','expenses','customerReceipts','supplierPayments','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])
+      else ['purchases','sales','expenses','customerReceipts','supplierPayments','sarafReceipts','sarafWithdrawals','purchaseReturns','salesReturns'].forEach(f=>groups[k][f]+=d[f])
     })
     return Object.values(groups).sort((a,b)=>a.date.localeCompare(b.date)||a.currency.localeCompare(b.currency))
   },[report,mode])
@@ -118,8 +120,8 @@ export default function DailySummaryReport({orgId,branchId}) {
   function openReport(printNow=false){
     const w=window.open('','_blank')
     if(!w){alert('اجازه بازشدن پنجره نمایش و چاپ را بدهید.');return}
-    const body=rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(r.date)+'</td><td>'+safe(r.currency)+'</td><td>'+fmt(r.sales,r.currency)+'</td><td>'+fmt(r.purchases,r.currency)+'</td><td>'+fmt(r.customerReceipts,r.currency)+'</td><td>'+fmt(r.supplierPayments,r.currency)+'</td><td>'+fmt(r.expenses,r.currency)+'</td><td>'+fmt(r.salesReturns)+'</td><td>'+fmt(r.purchaseReturns)+'</td></tr>').join('')
-    const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش جامع دواخانه</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:12px;margin-bottom:16px}.top h2{margin:8px 0;color:#243b63}.meta{background:#f3f6fb;padding:10px;margin:12px 0}table{width:100%;border-collapse:collapse}th{background:#243b63;color:#fff;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:7px;text-align:right}.note{margin-top:15px;padding:10px;background:#f8fafc;line-height:1.8}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="top"><div>DAWA HISAB PRO · حسابداری دواخانه</div><h2>گزارش جامع روزانه و ماهانه</h2><div>از '+safe(from)+' الی '+safe(to)+'</div></header><table><thead><tr><th>شماره</th><th>تاریخ / ماه</th><th>ارز</th><th>فروشات</th><th>خریداری خالص</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>'+body+'</tbody></table><div class="note">ارزهای مختلف در این جدول با هم جمع نمی‌شوند. خالص نقد ثبت‌شده فقط رسیدهای نقدی مشتری و پرداخت‌های نقدی فروشنده را نشان می‌دهد و موجودی واقعی صندوق نیست.</div><script>window.onload=function(){if('+printNow+')window.print()}<\\/script></body></html>'
+    const body=rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(r.date)+'</td><td>'+safe(r.currency)+'</td><td>'+fmt(r.sales,r.currency)+'</td><td>'+fmt(r.purchases,r.currency)+'</td><td>'+fmt(r.customerReceipts,r.currency)+'</td><td>'+fmt(r.supplierPayments,r.currency)+'</td><td>'+fmt(r.sarafReceipts,r.currency)+'</td><td>'+fmt(r.sarafWithdrawals,r.currency)+'</td><td>'+fmt(r.expenses,r.currency)+'</td><td>'+fmt(r.salesReturns)+'</td><td>'+fmt(r.purchaseReturns)+'</td></tr>').join('')
+    const html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>گزارش جامع دواخانه</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#172033;font-size:11px}.top{border-bottom:3px solid #243b63;padding-bottom:12px;margin-bottom:16px}.top h2{margin:8px 0;color:#243b63}.meta{background:#f3f6fb;padding:10px;margin:12px 0}table{width:100%;border-collapse:collapse}th{background:#243b63;color:#fff;padding:8px;text-align:right}td{border:1px solid #d8dee9;padding:7px;text-align:right}.note{margin-top:15px;padding:10px;background:#f8fafc;line-height:1.8}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="top"><div>DAWA HISAB PRO · حسابداری دواخانه</div><h2>گزارش جامع روزانه و ماهانه</h2><div>از '+safe(from)+' الی '+safe(to)+'</div></header><table><thead><tr><th>شماره</th><th>تاریخ / ماه</th><th>ارز</th><th>فروشات</th><th>خریداری خالص</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>رسید از صراف</th><th>برداشت به صراف</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>'+body+'</tbody></table><div class="note">ارزهای مختلف در این جدول با هم جمع نمی‌شوند. خالص نقد ثبت‌شده فقط رسیدهای نقدی مشتری و پرداخت‌های نقدی فروشنده را نشان می‌دهد و موجودی واقعی صندوق نیست.</div><script>window.onload=function(){if('+printNow+')window.print()}<\\/script></body></html>'
     w.document.write(html);w.document.close()
   }
 
@@ -140,8 +142,8 @@ export default function DailySummaryReport({orgId,branchId}) {
         <div className="dsr-card"><span>دریافت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashIn)}</strong></div>
         <div className="dsr-card"><span>پرداخت نقدی ثبت‌شده</span><strong>{fmtTotals(report.cashOut)}</strong></div>
       </div>
-      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':mode==='monthly'?'ماه':'سال'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
-        {rows.map((r,i)=><tr key={r.date+'|'+r.currency}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.expenses,r.currency)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
+      <div className="table-wrap"><table><thead><tr><th>شماره</th><th>{mode==='daily'?'تاریخ':mode==='monthly'?'ماه':'سال'}</th><th>ارز</th><th>فروشات</th><th>خریداری</th><th>دریافت مشتری</th><th>پرداخت فروشنده</th><th>رسید از صراف</th><th>برداشت به صراف</th><th>مصارف</th><th>برگشت فروش</th><th>برگشت خرید</th></tr></thead><tbody>
+        {rows.map((r,i)=><tr key={r.date+'|'+r.currency}><td>{i+1}</td><td><b>{r.date}</b></td><td>{r.currency}</td><td>{fmt(r.sales,r.currency)}</td><td>{fmt(r.purchases,r.currency)}</td><td>{fmt(r.customerReceipts,r.currency)}</td><td>{fmt(r.supplierPayments,r.currency)}</td><td>{fmt(r.sarafReceipts,r.currency)}</td><td>{fmt(r.sarafWithdrawals,r.currency)}</td><td>{fmt(r.expenses,r.currency)}</td><td>{fmt(r.salesReturns)}</td><td>{fmt(r.purchaseReturns)}</td></tr>)}
         {!rows.length&&<tr><td colSpan="10">{busy?'در حال بارگذاری...':'برای این بازه معامله‌ای ثبت نشده است.'}</td></tr>}
       </tbody></table></div>
       <div className="dsr-note">ارزهای مختلف جداگانه محاسبه می‌شوند و با هم جمع نمی‌گردند. روش پرداخت برای مصارف و پرداخت اولیه بل‌های خرید و فروش در دیتابیس ثبت نشده است؛ بنابراین «خالص نقد ثبت‌شده» فقط دریافت‌ها و پرداخت‌هایی را نشان می‌دهد که روش آن‌ها صریحاً «نقد» ثبت شده باشد. این رقم موجودی واقعی صندوق نیست؛ برای محاسبه موجودی نقدی واقعی باید موجودی افتتاحیه صندوق و روش پرداخت مصارف نیز ثبت شود.</div>
