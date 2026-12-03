@@ -467,6 +467,16 @@ export default function App() {
   const filteredParties=useMemo(()=>parties.filter(p=>(p.name+' '+(p.phone||'')).toLowerCase().includes(search.toLowerCase())),[parties,search])
   const productById=id=>products.find(p=>p.id===id)
   const partyById=id=>parties.find(p=>p.id===id)
+  function partyBalanceDisplay(p){
+    if(p.party_type==='supplier')return money(p.opening_balance||0,'AFN')
+    const totals=customerLedgerRows.filter(row=>row.party_id===p.id).reduce((acc,row)=>{
+      const currency=row.currency||'AFN'
+      acc[currency]=(acc[currency]||0)+Number(row.debit||0)-Number(row.credit||0)
+      return acc
+    },{})
+    const entries=Object.entries(totals)
+    return entries.length?entries.map(([currency,amount])=>money(amount,currency)).join(' / '):money(0,'AFN')
+  }
   const lineTotal=lines.reduce((a,l)=>a+Math.max(0,Number(l.quantity||0)*Number(l.unit_price||0)-Number(l.discount||0)),0)
   const currentTitle=nav.find(n=>n.id===page)?.label||'داشبورد'
   const selectedSupplierBill=supplierBills.find(b=>b.invoice_id===paymentForm.purchase_id)
@@ -963,7 +973,7 @@ export default function App() {
                       <th>نوع</th>
                       <th>نام دواخانه / شرکت</th>
                       <th>شماره تماس</th>
-                      <th>بیل افتتاحیه</th>
+                      <th>مجموع حساب</th>
                       <th>عملیات</th>
                     </tr>
                   </thead>
@@ -974,7 +984,7 @@ export default function App() {
                         <td>{p.party_type === 'supplier' ? 'فروشنده' : 'مشتری'}</td>
                         <td>{p.pharmacy_name || '—'}</td>
                         <td>{p.phone || '—'}</td>
-                        <td>{money(p.opening_balance)}</td>
+                        <td><b>{partyBalanceDisplay(p)}</b></td>
                         <td><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button type="button" className="outline small" onClick={()=>{setSelectedPartyReportId(p.id);setPage('party-accounts')}}><Eye size={14}/> نمایش حساب</button><button type="button" className="outline small" onClick={()=>editParty(p)}><Pencil size={14}/> اصلاح</button><button type="button" className="outline small" style={{color:'#b91c1c',borderColor:'#fecaca'}} onClick={()=>deleteParty(p)} disabled={busy}><Trash2 size={14}/> حذف</button></div></td>
                       </tr>
                     ))}
