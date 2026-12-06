@@ -39,7 +39,7 @@ export default function Cashbox({orgId,branchId}) {
    ...(purchases.data||[]).map(x=>{const linked=(sp.data||[]).filter(p=>p.purchase_id===x.id).reduce((n,p)=>n+Number(p.amount||0),0);return {...x,date:x.purchase_date,type:'out',amount:Math.max(0,Number(x.paid||0)-linked),label:x.payment_method==='bank'?'خرید با بانک':'خرید با حواله'}}),
    ...(expenses.data||[]).map(x=>({...x,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله'}))
   ].filter(x=>Number(x.amount||0)>0)
-  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>['cash','hawala','bank'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>['cash','hawala','bank'].includes(x.payment_method)&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[],sarafExchanges:sarafExchanges.data||[]})
+  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,customerPayments:(cp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to),sarafTransactions:saraf.data||[],sarafExchanges:sarafExchanges.data||[]})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
