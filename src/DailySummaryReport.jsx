@@ -30,7 +30,7 @@ export default function DailySummaryReport({orgId,branchId}) {
       supabase.from('expenses').select('id,expense_date,category,description,amount,currency,exchange_rate').eq('org_id',orgId).eq('branch_id',branchId).gte('expense_date',from).lte('expense_date',to).order('expense_date'),
       supabase.from('customer_payments').select('id,sale_id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
       supabase.from('supplier_payments').select('id,payment_date,amount,currency,payment_method,receipt_no').eq('org_id',orgId).eq('branch_id',branchId).gte('payment_date',from).lte('payment_date',to).order('payment_date'),
-      supabase.from('customer_payment_allocations').select('id,sale_id,amount').eq('org_id',orgId).eq('branch_id',branchId),
+      supabase.from('customer_payment_allocations').select('id,payment_id,sale_id,amount').eq('org_id',orgId).eq('branch_id',branchId),
       supabase.from('purchase_returns').select('id,purchase_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
       supabase.from('sales_returns').select('id,sale_id,return_date,total,status').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').gte('return_date',from+'T00:00:00+04:30').lt('return_date',nextDate(to)+'T00:00:00+04:30'),
       supabase.from('saraf_transactions').select('id,transaction_date,transaction_type,amount,currency').eq('org_id',orgId).eq('branch_id',branchId).gte('transaction_date',from).lte('transaction_date',to),
@@ -86,7 +86,7 @@ export default function DailySummaryReport({orgId,branchId}) {
     const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,customerReceipts:0,supplierPayments:0,sarafReceipts:0,sarafWithdrawals:0,sarafExchangeIn:0,sarafExchangeOut:0,sarafExchangeGainLoss:0,purchaseReturns:0,salesReturns:0};grouped[k][key]+=Number(amount||0)}
     data.purchases.forEach(x=>add(x.purchase_date,'purchases',x.total,x.currency||'AFN'))
     const linkedPaymentTotal=saleId=>(data.customerPayments||[]).filter(p=>p.sale_id===saleId).reduce((n,p)=>n+Number(p.amount||0),0)
-    const allocatedPaymentTotal=saleId=>(data.allocations||[]).filter(a=>a.sale_id===saleId).reduce((n,a)=>n+Number(a.amount||0),0)
+    const allocatedPaymentTotal=saleId=>(data.allocations||[]).filter(a=>a.sale_id===saleId&&!(data.customerPayments||[]).some(p=>p.id===a.payment_id&&p.sale_id===saleId)).reduce((n,a)=>n+Number(a.amount||0),0)
     const salePaidRemainder=s=>Math.max(0,Number(s.paid||0)-linkedPaymentTotal(s.id)-allocatedPaymentTotal(s.id))
     data.sales.forEach(x=>{add(x.sale_date,'sales',x.total,x.currency||'AFN');add(x.sale_date,'customerReceipts',salePaidRemainder(x),x.currency||'AFN')})
     data.expenses.forEach(x=>add(x.expense_date,'expenses',x.amount,x.currency||'AFN'))
