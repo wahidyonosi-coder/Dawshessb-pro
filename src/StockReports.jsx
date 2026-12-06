@@ -89,6 +89,18 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
   const totalValuationAfn=valuationReport.filter(r=>r.value_complete).reduce((sum,r)=>sum+Number(r.inventory_value_afn||0),0)
   const totalValuationUsd=rate>0?totalValuationAfn/rate:null
   const incompleteValuations=valuationReport.filter(r=>!r.value_complete).length
+  const warehouseValuationSummary=useMemo(()=>{
+    const grouped=new Map()
+    for(const row of valuationRows){
+      const warehouse=warehouseMap.get(row.warehouse_id)
+      if(!warehouse) continue
+      const current=grouped.get(warehouse.id)||{id:warehouse.id,name:warehouse.name,value:0,batches:0,incomplete:0}
+      if(row.value_complete){current.value+=Number(row.inventory_value_afn||0);current.batches+=1}
+      else current.incomplete+=1
+      grouped.set(warehouse.id,current)
+    }
+    return [...grouped.values()].sort((a,b)=>a.name.localeCompare(b.name))
+  },[valuationRows,warehouseMap])
   const tableRows = rows.map((r,i)=>tab==='valuation'
     ? [i+1,r.product?.name,r.warehouse?.name||'—',r.batch_number||'—',fmt(r.current_quantity),r.value_complete?fmt(Number(r.inventory_value_afn||0)/Number(r.current_quantity||1)):'—',r.value_complete?fmt(r.inventory_value_afn):'نیازمند بررسی',r.value_complete&&rate>0?fmt(Number(r.inventory_value_afn||0)/rate):'—',r.value_complete?'محاسبه‌شده':'نیازمند بررسی']
     : tab==='expiry'
@@ -116,7 +128,7 @@ export default function StockReports({ orgId, branchId, warehouses=[], products=
     {error&&<div className="alert error">{error}</div>}
     {loading&&<p>در حال بارگذاری گزارش...</p>}
     {!loading&&tab==='expiry'&&<div style={{marginBottom:16}}><div style={{fontWeight:600,marginBottom:9}}>بازه گزارش تاریخ انقضا — فقط یک گزینه را انتخاب کنید:</div><div className="head-actions" style={{flexWrap:'wrap',gap:10}}>{['3','6','9','12'].map(month=><button key={month} type="button" aria-pressed={expiryMonths===month} className={expiryMonths===month?'primary':'outline'} onClick={()=>setExpiryMonths(month)} style={{minWidth:112}}>{expiryMonths===month?'✓ انتخاب‌شده':'□'}　{month==='3'?'۳':month==='6'?'۶':month==='9'?'۹':'۱۲'} ماه</button>)}</div></div>}
-    {!loading&&tab==='valuation'&&<div className="panel" style={{marginBottom:14}}><div className="form-grid"><label>نرخ یک دالر به افغانی<input type="number" min="0.01" step="0.01" value={usdRate} onChange={e=>setUsdRate(e.target.value)} placeholder="نرخ امروز را وارد کنید"/></label></div><div className="stats-grid" style={{marginTop:12}}><div className="stat-card"><span>ارزش موجودی به افغانی</span><strong>{fmt(totalValuationAfn)} AFN</strong></div><div className="stat-card"><span>ارزش معادل به دالر</span><strong>{totalValuationUsd===null?'نرخ را وارد کنید':fmt(totalValuationUsd)+' USD'}</strong></div><div className="stat-card"><span>بچ‌های نیازمند بررسی</span><strong>{incompleteValuations}</strong></div></div><p className="muted">ارزش بر اساس بهای خرید هر لایه و نرخ ثبت‌شده در سند خرید محاسبه می‌شود؛ برگشت فروش قابل فروش دوباره نیز در محاسبه منظور شده است.</p></div>}
+    {!loading&&tab==='valuation'&&<div className="panel" style={{marginBottom:14}}><div className="form-grid"><label>نرخ یک دالر به افغانی<input type="number" min="0.01" step="0.01" value={usdRate} onChange={e=>setUsdRate(e.target.value)} placeholder="نرخ امروز را وارد کنید"/></label></div><div className="stats-grid" style={{marginTop:12}}><div className="stat-card"><span>ارزش موجودی به افغانی</span><strong>{fmt(totalValuationAfn)} AFN</strong></div><div className="stat-card"><span>ارزش معادل به دالر</span><strong>{totalValuationUsd===null?'نرخ را وارد کنید':fmt(totalValuationUsd)+' USD'}</strong></div><div className="stat-card"><span>بچ‌های نیازمند بررسی</span><strong>{incompleteValuations}</strong></div></div><div className="warehouse-low-stock" style={{marginTop:14}}><h4>ارزش موجودی به تفکیک گدام‌ها</h4><div className="financial-grid">{warehouseValuationSummary.map(w=><div key={w.id}><span>{w.name}</span><strong>{fmt(w.value)} AFN</strong><small>{rate>0?fmt(w.value/rate)+' USD · ':''}{w.batches} بچ محاسبه‌شده{w.incomplete?' · '+w.incomplete+' بچ نیازمند بررسی':''}</small></div>)}</div></div><p className="muted">ارزش بر اساس بهای خرید هر لایه و نرخ ثبت‌شده در سند خرید محاسبه می‌شود؛ برگشت فروش قابل فروش دوباره نیز در محاسبه منظور شده است. جمع هر گدام و مجموع تمام گدام‌ها در همین گزارش نمایش داده می‌شود.</p></div>}
     {!loading&&<><div className="panel-head"><div><h3>{title}</h3><p>{tab==='stock' ? new Set(rows.map(r=>r.product.id)).size+' جنس دارای موجودی' : rows.length+' ردیف'}{tab==='expiry'?' · بازه '+expiryMonths+' ماه آینده':''}</p></div></div><div className="table-wrap"><table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{tableRows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody>{tab==='valuation'&&<tfoot><tr><th colSpan={6}>جمع کل ارزش موجودی</th><th>{fmt(totalValuationAfn)} AFN</th><th>{totalValuationUsd===null?'—':fmt(totalValuationUsd)+' USD'}</th><th>—</th></tr></tfoot>}</table>{!rows.length&&<div className="empty"><Package size={26}/><span>{tab==='expiry'?'بچ دارای تاریخ انقضای موجود پیدا نشد.':'معلوماتی برای نمایش پیدا نشد.'}</span></div>}</div></>}
     {preview&&<div className="alert">نمایش گزارش آماده است.</div>}
   </div>
