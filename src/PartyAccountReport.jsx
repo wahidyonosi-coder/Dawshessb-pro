@@ -10,7 +10,7 @@ const methodName=v=>({cash:'نقدی',hawala:'حواله',bank:'بانک',credit
 
 export default function PartyAccountReport({orgId,branchId,branches=[],parties=[],initialPartyId=''}) {
   const [reportBranchId,setReportBranchId]=useState(branchId||'')
-  const [from,setFrom]=useState(firstDay())
+  const [from,setFrom]=useState('')
   const [to,setTo]=useState(today())
   const [partyId,setPartyId]=useState('')
   const [search,setSearch]=useState('')
