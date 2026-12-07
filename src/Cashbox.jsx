@@ -10,7 +10,7 @@ const dateOf=v=>String(v||'').slice(0,10)
 
 export default function Cashbox({orgId,branchId}) {
  const [from,setFrom]=useState(firstDay()),[to,setTo]=useState(today())
- const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[],customerPayments:[],supplierPayments:[],cashboxSourceIds:[]})
+ const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[],customerPayments:[],allCustomerPayments:[],supplierPayments:[],cashboxSourceIds:[]})
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[showHawala,setShowHawala]=useState(false)
  const load=useCallback(async()=>{
   if(!orgId||!branchId)return
@@ -45,7 +45,7 @@ export default function Cashbox({orgId,branchId}) {
  useEffect(()=>{load()},[load])
  const ledger=useMemo(()=>{
   const a=[]
-  const customerPaymentById=new Map((data.customerPayments||[]).map(x=>[x.id,x]))
+  const customerPaymentById=new Map((data.allCustomerPayments||[]).map(x=>[x.id,x]))
   data.entries.forEach(x=>{
    const payment=customerPaymentById.get(x.source_id)
    let group='other'
