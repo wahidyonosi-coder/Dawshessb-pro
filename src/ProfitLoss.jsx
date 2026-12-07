@@ -129,13 +129,19 @@ export default function ProfitLoss({orgId,branchId}) {
     setFrom('')
     const initializeRange=async()=>{
       try {
-        const [sales,expenses]=await Promise.all([
+        const [sales,expenses,salesReturns,purchaseReturns]=await Promise.all([
           supabase.from('sales').select('sale_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').order('sale_date',{ascending:true}).limit(1),
-          supabase.from('expenses').select('expense_date').eq('org_id',orgId).eq('branch_id',branchId).order('expense_date',{ascending:true}).limit(1)
+          supabase.from('expenses').select('expense_date').eq('org_id',orgId).eq('branch_id',branchId).order('expense_date',{ascending:true}).limit(1),
+          supabase.from('sales_returns').select('return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').order('return_date',{ascending:true}).limit(1),
+          supabase.from('purchase_returns').select('return_date').eq('org_id',orgId).eq('branch_id',branchId).eq('status','posted').order('return_date',{ascending:true}).limit(1)
         ])
-        if(sales.error)throw sales.error
-        if(expenses.error)throw expenses.error
-        const dates=[sales.data?.[0]?.sale_date,expenses.data?.[0]?.expense_date].filter(Boolean).map(x=>String(x).slice(0,10)).sort()
+        for(const result of [sales,expenses,salesReturns,purchaseReturns])if(result.error)throw result.error
+        const dates=[
+          sales.data?.[0]?.sale_date,
+          expenses.data?.[0]?.expense_date,
+          salesReturns.data?.[0]?.return_date,
+          purchaseReturns.data?.[0]?.return_date
+        ].filter(Boolean).map(x=>String(x).slice(0,10)).sort()
         if(active)setFrom(dates[0]||firstDay())
       } catch(e) {
         if(active){setError(e?.message||'تاریخ شروع گزارش بارگذاری نشد.');setFrom(firstDay())}
