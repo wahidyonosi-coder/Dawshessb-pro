@@ -12,6 +12,7 @@ export default function Cashbox({orgId,branchId}) {
  const [from,setFrom]=useState(firstDay()),[to,setTo]=useState(today())
  const [data,setData]=useState({entries:[],returnPayments:[],bankHawala:[],customerPayments:[],allCustomerPayments:[],supplierPayments:[],cashboxSourceIds:[]})
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[showHawala,setShowHawala]=useState(false)
+ const [showCapitalForm,setShowCapitalForm]=useState(false),[capitalAmount,setCapitalAmount]=useState(''),[capitalCurrency,setCapitalCurrency]=useState('AFN'),[capitalDate,setCapitalDate]=useState(today()),[capitalNote,setCapitalNote]=useState(''),[capitalBusy,setCapitalBusy]=useState(false)
  const load=useCallback(async()=>{
   if(!orgId||!branchId)return
   if(from>to){setError('تاریخ آغاز نمی‌تواند بعد از تاریخ ختم باشد.');return}
@@ -107,6 +108,20 @@ export default function Cashbox({orgId,branchId}) {
   }
   return rows.sort((a,b)=>b.date.localeCompare(a.date)||a.currency.localeCompare(b.currency))
  },[ledger,from,to])
+ async function saveOwnerCapital(e){
+  e.preventDefault()
+  const amount=Number(capitalAmount)
+  if(!Number.isFinite(amount)||amount<=0){setError('مبلغ سرمایه باید بیشتر از صفر باشد.');return}
+  setCapitalBusy(true);setError('')
+  try{
+   const {data:userResult,error:userError}=await supabase.auth.getUser()
+   if(userError)throw userError
+   const {error:insertError}=await supabase.from('cashbox_entries').insert({org_id:orgId,branch_id:branchId,entry_date:capitalDate,entry_type:'income',category:'سرمایه شخصی مالک',description:capitalNote.trim()||'افزودن سرمایه شخصی مالک به صندوق',amount,currency:capitalCurrency,created_by:userResult.user?.id||null,source_type:'owner_contribution'})
+   if(insertError)throw insertError
+   setCapitalAmount('');setCapitalNote('');setShowCapitalForm(false);await load()
+  }catch(err){setError(err.message||'ثبت سرمایه انجام نشد.')}
+  finally{setCapitalBusy(false)}
+ }
  function printHawalaReport(){
   const w=window.open('','_blank');if(!w){alert('اجازه بازشدن پنجره چاپ را بدهید.');return}
   const body=hawalaRows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+safe(r.date)+'</td><td>'+safe(r.label)+'</td><td>'+safe(r.transfer_number||'—')+'</td><td>'+safe(r.details||'—')+'</td><td>'+safe(r.type==='in'?'دریافت':'پرداخت')+'</td><td>'+fmt(r.amount,r.currency)+'</td></tr>').join('')
@@ -129,6 +144,14 @@ export default function Cashbox({orgId,branchId}) {
    {error&&<div className="alert error">{error}</div>}
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>مجموع صندوق و حواله ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'موجودی افتتاحیه قدیمی':'شروع صندوق از صفر'}</small></div>)}</div>
    <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'bank'+c}><span>مانده بانک ({c})</span><strong>{fmt(bankHawalaSummary[c].balance,c)}</strong><small>دریافتی: {fmt(bankHawalaSummary[c].received,c)} | پرداختی: {fmt(bankHawalaSummary[c].paid,c)}</small></div>)}</div>
+   <div className="panel-head"><div><h3>سرمایه شخصی مالک</h3><p>افزودن پول مالک به صندوق؛ جدا از درآمد فروش ثبت می‌شود.</p></div><button className="primary" onClick={()=>setShowCapitalForm(v=>!v)}>{showCapitalForm?'بستن':'ثبت سرمایه جدید مالک'}</button></div>
+   {showCapitalForm&&<form className="cash-form" onSubmit={saveOwnerCapital}>
+    <label>مبلغ سرمایه<input type="number" min="0.01" step="0.01" required value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)} placeholder="مبلغ را وارد کنید"/></label>
+    <label>ارز<select value={capitalCurrency} onChange={e=>setCapitalCurrency(e.target.value)}><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
+    <label>تاریخ دریافت<input type="date" required value={capitalDate} onChange={e=>setCapitalDate(e.target.value)}/></label>
+    <label>توضیحات<input value={capitalNote} onChange={e=>setCapitalNote(e.target.value)} placeholder="اختیاری"/></label>
+    <div className="wide"><button className="primary" type="submit" disabled={capitalBusy}>{capitalBusy?'در حال ثبت...':'ثبت سرمایه در صندوق'}</button></div>
+   </form>}
    <div className="panel-head"><div><h3>تفکیک دریافت و پرداخت دوره</h3><p>سرمایه مالک و وصول بدهی قبلی، فروش محسوب نمی‌شود.</p></div></div>
    <div className="cash-cards">
     {['AFN','USD'].map(c=><div className="cash-card" key={'sales-in'+c}><span>دریافت بابت فروش ({c})</span><strong>{fmt(summary[c].salesReceived,c)}</strong></div>)}
