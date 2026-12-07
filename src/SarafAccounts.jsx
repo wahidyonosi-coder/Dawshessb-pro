@@ -95,7 +95,7 @@ export default function SarafAccounts({orgId,branchId}) {
   if(!selected){setError('ابتدا صراف را انتخاب کنید.');return}
   if(formExchangeInvalid()){setError('مبلغ هر دو طرف تبادله باید بیشتر از صفر باشد و ارزها متفاوت باشند.');return}
   setSaving(true);setError('')
-  const fromAmount=Number(exchangeForm.from_amount),toAmount=Number(exchangeForm.to_amount),exchangeRate=toAmount/fromAmount,referenceRate=exchangeForm.reference_rate?Number(exchangeForm.reference_rate):null
+  const fromAmount=Number(exchangeForm.from_amount),toAmount=Number(exchangeForm.to_amount),exchangeRate=toAmount/fromAmount,referenceText=String(exchangeForm.reference_rate??'').trim(),referenceRate=referenceText===''?null:Number(referenceText)
   const exchangeGainLoss=referenceRate===null?null:Number((toAmount-(fromAmount*referenceRate)).toFixed(2))
   const payload={org_id:orgId,branch_id:branchId,saraf_id:selected,transaction_date:exchangeForm.transaction_date,from_currency:exchangeForm.from_currency,from_amount:fromAmount,to_currency:exchangeForm.to_currency,to_amount:toAmount,exchange_rate:Number(exchangeRate.toFixed(6)),reference_rate:referenceRate,exchange_gain_loss:exchangeGainLoss,reference_no:exchangeForm.reference_no.trim()||null,transfer_number:exchangeForm.transfer_number.trim()||null,description:exchangeForm.description.trim()||null}
   const {error}=await supabase.from('saraf_exchanges').insert(payload)
@@ -103,7 +103,7 @@ export default function SarafAccounts({orgId,branchId}) {
   else{setExchangeForm(blankExchange());setShowExchangeForm(false);setNotice('تبادله اسعار ثبت شد.');await load()}
   setSaving(false)
  }
- function formExchangeInvalid(){return !(Number(exchangeForm.from_amount)>0&&Number(exchangeForm.to_amount)>0&&exchangeForm.from_currency!==exchangeForm.to_currency)}
+ function formExchangeInvalid(){const referenceText=String(exchangeForm.reference_rate??'').trim();const reference=Number(referenceText);return !(Number(exchangeForm.from_amount)>0&&Number.isFinite(Number(exchangeForm.from_amount))&&Number(exchangeForm.to_amount)>0&&Number.isFinite(Number(exchangeForm.to_amount))&&exchangeForm.from_currency!==exchangeForm.to_currency&&(referenceText===''||(Number.isFinite(reference)&&reference>0)))}
  async function removeExchange(id){
   if(!window.confirm('این تبادله اسعار حذف شود؟'))return
   const {error}=await supabase.from('saraf_exchanges').delete().eq('id',id)
