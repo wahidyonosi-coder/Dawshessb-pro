@@ -131,54 +131,29 @@ export default function Cashbox({orgId,branchId}) {
   w.document.close()
  }
  return <div className="stack">
-  <style>{'.cash-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}.cash-filters label,.cash-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}.cash-filters input,.cash-form input,.cash-form select{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:#fff;min-width:150px}.cash-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.cash-card{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#fff;min-width:0}.cash-card span{display:block;color:#64748b;font-size:12px;margin-bottom:8px}.cash-card strong{font-size:18px;overflow-wrap:anywhere}.cash-card small{display:block;color:#64748b;margin-top:6px}.cash-section{border:1px solid #e2e8f0;border-radius:11px;padding:10px 13px;margin:12px 0;background:#fff}.cash-section>summary{cursor:pointer;font-weight:600;color:#334155;list-style:none;display:flex;align-items:center;justify-content:space-between}.cash-section>summary:after{content:'＋';color:#64748b}.cash-section[open]>summary:after{content:'−'}.cash-section>.panel-head{margin-top:12px}.cash-note{background:#f8fafc;border:1px solid #e2e8f0;padding:12px;border-radius:9px;color:#475569;font-size:12px;line-height:1.9;margin-top:14px}.cash-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cash-form .wide{grid-column:1/-1}@media(max-width:760px){.cash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cash-card strong{font-size:15px}.cash-form{grid-template-columns:1fr}}'}</style>
   <div className="panel">
-   <div className="panel-head"><div><h3>صندوق نقدی دواخانه</h3><p>موجودی صندوق به تفکیک افغانی و دالر</p></div><div className="head-actions"><button className="primary" onClick={()=>{setFrom(today());setTo(today())}}><CalendarDays size={15}/> خلاصه امروز</button><button className="outline" onClick={printReport}><Printer size={15}/> نمایش / چاپ صندوق</button><button className="outline" onClick={()=>setShowHawala(v=>!v)}> {showHawala?'پنهان‌کردن':'نمایش'} حواله</button><button className="outline" onClick={printHawalaReport}><Printer size={15}/> چاپ حواله</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
-   <div className="cash-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-   {error&&<div className="alert error">{error}</div>}
-   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>مجموع رسیدهای مشتریان ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'موجودی افتتاحیه قدیمی':'شروع صندوق از صفر'}</small></div>)}</div>
-   <details className="cash-section"><summary>جزئیات بانک ({fmt(bankHawalaSummary.AFN.balance,'AFN')} / {fmt(bankHawalaSummary.USD.balance,'USD')})</summary>
-   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'bank'+c}><span>بانک ({c})</span><strong>{fmt(bankHawalaSummary[c].balance,c)}</strong><small>دریافتی: {fmt(bankHawalaSummary[c].received,c)} | پرداختی: {fmt(bankHawalaSummary[c].paid,c)}</small></div>)}</div>
-   </details>
-   <details className="cash-section"><summary>سرمایه شخصی مالک و ثبت پول جدید</summary>
-   <div className="panel-head"><div><h3>سرمایه شخصی مالک</h3><p>افزودن پول مالک به صندوق؛ جدا از درآمد فروش ثبت می‌شود.</p></div><button className="primary" onClick={()=>setShowCapitalForm(v=>!v)}>{showCapitalForm?'بستن':'ثبت سرمایه جدید مالک'}</button></div>
-   {showCapitalForm&&<form className="cash-form" onSubmit={saveOwnerCapital}>
-    <label>مبلغ سرمایه<input type="number" min="0.01" step="0.01" required value={capitalAmount} onChange={e=>setCapitalAmount(e.target.value)} placeholder="مبلغ را وارد کنید"/></label>
-    <label>ارز<select value={capitalCurrency} onChange={e=>setCapitalCurrency(e.target.value)}><option value="AFN">افغانی</option><option value="USD">دالر</option></select></label>
-    <label>تاریخ دریافت<input type="date" required value={capitalDate} onChange={e=>setCapitalDate(e.target.value)}/></label>
-    <label>توضیحات<input value={capitalNote} onChange={e=>setCapitalNote(e.target.value)} placeholder="اختیاری"/></label>
-    <div className="wide"><button className="primary" type="submit" disabled={capitalBusy}>{capitalBusy?'در حال ثبت...':'ثبت سرمایه در صندوق'}</button></div>
-   </form>}
-   </details>
-   <details className="cash-section"><summary>تفکیک دریافت و پرداخت دوره</summary>
-   <div className="panel-head"><div><h3>تفکیک دریافت و پرداخت دوره</h3><p>در این بخش فقط رسیدهای نقدی و حواله‌ای مشتریان محاسبه می‌شود.</p></div></div>
-   <div className="cash-cards">
-    {['AFN','USD'].map(c=><div className="cash-card" key={'sales-in'+c}><span>دریافت بابت فروش ({c})</span><strong>{fmt(summary[c].salesReceived,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'debt-in'+c}><span>وصول بدهی قبلی مشتریان ({c})</span><strong>{fmt(summary[c].oldDebtReceived,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'owner-in'+c}><span>سرمایه شخصی مالک ({c})</span><strong>{fmt(summary[c].ownerCapital,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'other-in'+c}><span>سایر دریافت‌ها ({c})</span><strong>{fmt(summary[c].otherReceived,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'purchase-out'+c}><span>پرداخت خرید ({c})</span><strong>{fmt(summary[c].purchasePaid,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'other-out'+c}><span>سایر پرداخت‌ها ({c})</span><strong>{fmt(summary[c].otherPaid,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'in-total'+c}><span>مجموع رسیدها ({c})</span><strong>{fmt(summary[c].periodIn,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'out-total'+c}><span>پرداخت‌ها خارج از صندوق ({c})</span><strong>{fmt(summary[c].periodOut,c)}</strong></div>)}
+   <div className="panel-head">
+    <div><h3>صندوق رسیدهای مشتریان</h3><p>فقط دریافت نقدی و حواله‌ای مشتریان</p></div>
+    <div className="head-actions">
+     <button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button>
+     <button className="outline" onClick={printReport}><Printer size={15}/> چاپ رسیدها</button>
+    </div>
    </div>
-   </details>
-   {showHawala&&<><div className="panel-head"><div><h3>جزئیات حواله‌ها</h3><p>{hawalaRows.length} حواله در بازه انتخاب‌شده</p></div><button className="outline" onClick={printHawalaReport}><Printer size={15}/> نمایش / چاپ حواله</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>شماره حواله</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>{hawalaRows.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td>{r.label}</td><td><b>{r.transfer_number||'—'}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?'دریافت':'پرداخت'}</td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}{!hawalaRows.length&&<tr><td colSpan="7">در این بازه حواله‌ای ثبت نشده است.</td></tr>}</tbody></table></div></>}
-   <details className="cash-section"><summary>خلاصه روزانه صندوق</summary>
-   <div className="panel-head"><div><h3>خلاصه روزانه صندوق</h3><p>دریافت، پرداخت و مانده پایان هر روز به تفکیک ارز</p></div></div>
-   <div className="table-wrap"><table><thead><tr><th>تاریخ</th><th>ارز</th><th>دریافت روز</th><th>پرداخت روز</th><th>مانده پایان روز</th></tr></thead><tbody>
-    {dailySummary.map((r,i)=><tr key={r.date+'-'+r.currency}><td>{r.date}</td><td>{r.currency}</td><td><span className="status active-status">{fmt(r.received,r.currency)}</span></td><td>{fmt(r.paid,r.currency)}</td><td><b>{fmt(r.closing,r.currency)}</b></td></tr>)}
-    {!dailySummary.length&&<tr><td colSpan="5">در این بازه گردش روزانه‌ای وجود ندارد.</td></tr>}
+   <div className="cash-filters">
+    <label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
+    <label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
+    <button className="outline" onClick={()=>{setFrom(today());setTo(today())}}><CalendarDays size={15}/> امروز</button>
+   </div>
+   {error&&<div className="alert error">{error}</div>}
+   <div className="cash-cards">
+    {['AFN','USD'].map(c=><div className="cash-card" key={c}><span>مجموع رسیدها ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>دریافت در دوره: {fmt(summary[c].periodIn,c)}</small></div>)}
+   </div>
+   <div className="panel-head"><div><h3>رسیدهای دریافت‌شده</h3><p>{visible.length} رسید در بازه انتخاب‌شده</p></div></div>
+   <div className="table-wrap"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح رسید</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>
+    {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td><span className="status active-status">{r.label.includes('حواله')?'حواله':'نقدی'}</span></td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}
+    {!visible.length&&<tr><td colSpan="6">{busy?'در حال بارگذاری...':'در این بازه رسیدی ثبت نشده است.'}</td></tr>}
    </tbody></table></div>
-   </details>
-   <details className="cash-section"><summary>جزئیات گردش صندوق</summary>
-   <div className="panel-head"><div><h3>جزئیات گردش صندوق</h3><p>{visible.length} حرکت در بازه انتخاب‌شده</p></div></div>
-   <div className="table-wrap"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>
-    {visible.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td><b>{r.label}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?<span className="status active-status"><ArrowDownLeft size={13}/> دریافت</span>:r.type==='out'?<span className="status"><ArrowUpRight size={13}/> پرداخت</span>:'افتتاحیه'}</td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}
-    {!visible.length&&<tr><td colSpan="6">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
-   </tbody></table></div>
-   </details>
-   <details className="cash-section"><summary>راهنمای محاسبه صندوق</summary><div className="cash-note">موجودی این بخش فقط از رسیدهای دریافت پول مشتریان محاسبه می‌شود؛ رسید نقدی و حواله‌ای هر دو شامل‌اند. سرمایه مالک، بل‌های خرید و فروش، پرداخت‌ها، بانک و برگشتی‌ها در موجودی صندوق محاسبه نمی‌شوند. ارزها جداگانه نگهداری می‌شوند.</div>
+   <p className="cash-note">در موجودی این صفحه فقط رسید نقدی و حواله‌ای مشتریان حساب می‌شود. سرمایه مالک، خرید، فروش، پرداخت‌ها، بانک و برگشتی‌ها شامل نیستند.</p>
   </div>
  </div>
 }
