@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/backup-upload",
+      "schedule": "15 2 * * *"
+    }
+  ]
+}
