@@ -85,12 +85,8 @@ export default function DailySummaryReport({orgId,branchId}) {
 
   const report=useMemo(()=>{
     const grouped={}
-    const linkedPaymentTotal=saleId=>(data.customerPayments||[]).filter(p=>p.sale_id===saleId).reduce((n,p)=>n+Number(p.amount||0),0)
-    const allocatedPaymentTotal=saleId=>(data.allocations||[]).filter(a=>a.sale_id===saleId&&!(data.customerPayments||[]).some(p=>p.id===a.payment_id&&p.sale_id===saleId)).reduce((n,a)=>n+Number(a.amount||0),0)
-    const salePaidRemainder=s=>Math.max(0,Number(s.paid||0)-linkedPaymentTotal(s.id)-allocatedPaymentTotal(s.id))
-    const linkedSupplierPaymentTotal=purchaseId=>(data.supplierPayments||[]).filter(p=>p.purchase_id===purchaseId).reduce((n,p)=>n+Number(p.amount||0),0)
-    const allocatedSupplierPaymentTotal=purchaseId=>(data.supplierAllocations||[]).filter(a=>a.purchase_id===purchaseId&&!(data.supplierPayments||[]).some(p=>p.id===a.payment_id&&p.purchase_id===purchaseId)).reduce((n,a)=>n+Number(a.amount||0),0)
-    const purchasePaidRemainder=p=>Math.max(0,Number(p.paid||0)-linkedSupplierPaymentTotal(p.id)-allocatedSupplierPaymentTotal(p.id))
+    const salePaidRemainder=s=>Math.max(0,Number(s.paid||0))
+    const purchasePaidRemainder=p=>Math.max(0,Number(p.paid||0))
     const add=(date,key,amount,currency='AFN')=>{const d=dateOf(date),k=d+'|'+currency;if(!grouped[k])grouped[k]={date:d,currency,purchases:0,sales:0,expenses:0,expenseCash:0,expenseBank:0,expenseHawala:0,customerReceipts:0,customerCash:0,customerBank:0,customerHawala:0,supplierPayments:0,supplierCash:0,supplierBank:0,supplierHawala:0,sarafReceipts:0,sarafWithdrawals:0,sarafExchangeIn:0,sarafExchangeOut:0,sarafExchangeGainLoss:0,purchaseReturns:0,salesReturns:0,purchaseReturnReceipts:0,salesReturnPayments:0};grouped[k][key]+=Number(amount||0)}
     data.purchases.forEach(x=>{const currency=x.currency||'AFN',paid=purchasePaidRemainder(x),method=x.payment_method||'cash';add(x.purchase_date,'purchases',x.total,currency);add(x.purchase_date,'supplierPayments',paid,currency);add(x.purchase_date,method==='bank'?'supplierBank':method==='hawala'?'supplierHawala':'supplierCash',paid,currency)})
     data.sales.forEach(x=>{const currency=x.currency||'AFN',remainder=salePaidRemainder(x),method=x.payment_method||'cash';add(x.sale_date,'sales',x.total,currency);add(x.sale_date,'customerReceipts',remainder,currency);add(x.sale_date,method==='bank'?'customerBank':method==='hawala'?'customerHawala':'customerCash',remainder,currency)})
