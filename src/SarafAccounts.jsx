@@ -66,6 +66,13 @@ export default function SarafAccounts({orgId,branchId}) {
   Object.keys(out).forEach(c=>out[c].balance=out[c].paid-out[c].received)
   return out
  },[visible,exchanges,selected])
+ const exchangeResult=useMemo(()=>{
+  const result={AFN:0,USD:0}
+  exchanges.filter(x=>x.saraf_id===selected&&x.exchange_gain_loss!==null&&x.exchange_gain_loss!==undefined).forEach(x=>{
+   if(Object.prototype.hasOwnProperty.call(result,x.to_currency))result[x.to_currency]+=Number(x.exchange_gain_loss||0)
+  })
+  return result
+ },[exchanges,selected])
  const account=accounts.find(x=>x.id===selected)
  const visibleLedger=useMemo(()=>[...visible.map(x=>({...x,entry_kind:'transaction'})),...exchanges.filter(x=>x.saraf_id===selected).map(x=>({...x,entry_kind:'exchange'}))].sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_at||'').localeCompare(String(a.created_at||''))),[visible,exchanges,selected])
 
@@ -148,7 +155,7 @@ export default function SarafAccounts({orgId,branchId}) {
   </div>
   {selected&&<><div className="panel">
    <div className="saraf-head"><div><h3>گردش حساب: {account?.name}</h3><p>باقی مثبت یعنی پول دواخانه نزد صراف است؛ باقی منفی یعنی صراف به دواخانه بدهکار است.</p></div><div className="saraf-tools"><button onClick={()=>{setForm({...blank(),transaction_type:'receipt'});setShowEntryForm(true)}}><ArrowDownLeft size={15}/> رسید از صراف</button><button onClick={()=>{setForm({...blank(),transaction_type:'withdrawal'});setShowEntryForm(true)}}><ArrowUpRight size={15}/> برداشت به صراف</button><button onClick={()=>{setExchangeForm(blankExchange());setShowExchangeForm(true)}}><ArrowLeftRight size={15}/> تبادله اسعار</button><button onClick={printLedger}><Printer size={15}/> چاپ</button></div></div>
-   <div className="saraf-grid" style={{marginTop:14}}><div className="saraf-card"><small>دریافت از صراف در معاملات ثبت‌شده</small><b>{fmt(totals.AFN.received,'AFN')} / {fmt(totals.USD.received,'USD')}</b></div><div className="saraf-card"><small>برداشت و تحویل به صراف</small><b>{fmt(totals.AFN.paid,'AFN')} / {fmt(totals.USD.paid,'USD')}</b></div><div className="saraf-card"><small>باقی‌داری فعلی نزد صراف</small><b>{fmt(balances[selected]?.AFN||0,'AFN')} / {fmt(balances[selected]?.USD||0,'USD')}</b></div></div>
+   <div className="saraf-grid" style={{marginTop:14}}><div className="saraf-card"><small>دریافت از صراف در معاملات ثبت‌شده</small><b>{fmt(totals.AFN.received,'AFN')} / {fmt(totals.USD.received,'USD')}</b></div><div className="saraf-card"><small>برداشت و تحویل به صراف</small><b>{fmt(totals.AFN.paid,'AFN')} / {fmt(totals.USD.paid,'USD')}</b></div><div className="saraf-card"><small>باقی‌داری فعلی نزد صراف</small><b>{fmt(balances[selected]?.AFN||0,'AFN')} / {fmt(balances[selected]?.USD||0,'USD')}</b></div><div className="saraf-card"><small>سود / زیان ثبت‌شده تبادله اسعار</small><b>{fmt(exchangeResult.AFN,'AFN')} / {fmt(exchangeResult.USD,'USD')}</b></div></div>
    {showExchangeForm&&<form className="saraf-form" onSubmit={addExchange}>
     <label>تاریخ تبادله<input type="date" value={exchangeForm.transaction_date} onChange={e=>setExchangeForm({...exchangeForm,transaction_date:e.target.value})} required/></label>
     <label>ارزی که به صراف می‌دهیم<select value={exchangeForm.from_currency} onChange={e=>setExchangeForm({...exchangeForm,from_currency:e.target.value,to_currency:e.target.value==='AFN'?'USD':'AFN'})}><option value="USD">دالر</option><option value="AFN">افغانی</option></select></label>
