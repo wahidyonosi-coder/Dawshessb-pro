@@ -95,7 +95,9 @@ export default function SarafAccounts({orgId,branchId}) {
   if(!selected){setError('ابتدا صراف را انتخاب کنید.');return}
   if(formExchangeInvalid()){setError('مبلغ هر دو طرف تبادله باید بیشتر از صفر باشد و ارزها متفاوت باشند.');return}
   setSaving(true);setError('')
-  const payload={org_id:orgId,branch_id:branchId,saraf_id:selected,transaction_date:exchangeForm.transaction_date,from_currency:exchangeForm.from_currency,from_amount:Number(exchangeForm.from_amount),to_currency:exchangeForm.to_currency,to_amount:Number(exchangeForm.to_amount),reference_rate:exchangeForm.reference_rate?Number(exchangeForm.reference_rate):null,reference_no:exchangeForm.reference_no.trim()||null,transfer_number:exchangeForm.transfer_number.trim()||null,description:exchangeForm.description.trim()||null}
+  const fromAmount=Number(exchangeForm.from_amount),toAmount=Number(exchangeForm.to_amount),exchangeRate=toAmount/fromAmount,referenceRate=exchangeForm.reference_rate?Number(exchangeForm.reference_rate):null
+  const exchangeGainLoss=referenceRate===null?null:Number((toAmount-(fromAmount*referenceRate)).toFixed(2))
+  const payload={org_id:orgId,branch_id:branchId,saraf_id:selected,transaction_date:exchangeForm.transaction_date,from_currency:exchangeForm.from_currency,from_amount:fromAmount,to_currency:exchangeForm.to_currency,to_amount:toAmount,exchange_rate:Number(exchangeRate.toFixed(6)),reference_rate:referenceRate,exchange_gain_loss:exchangeGainLoss,reference_no:exchangeForm.reference_no.trim()||null,transfer_number:exchangeForm.transfer_number.trim()||null,description:exchangeForm.description.trim()||null}
   const {error}=await supabase.from('saraf_exchanges').insert(payload)
   if(error)setError(error.message)
   else{setExchangeForm(blankExchange());setShowExchangeForm(false);setNotice('تبادله اسعار ثبت شد.');await load()}
