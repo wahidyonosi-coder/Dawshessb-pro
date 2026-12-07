@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye, BrainCircuit,
+  Activity, ArrowDownLeft, ArrowUpRight, Boxes, BookOpen, Building2, CalendarDays, Scale, Eye, BrainCircuit, Database,
   Check, ChevronDown, CircleDollarSign, ClipboardList, FilePlus2, LayoutDashboard,
   LogOut, Menu, Package, Pencil, Plus, Search, Settings, ShoppingBag, ShoppingCart, ArrowLeftRight,
   Users, Wallet, Warehouse, X, AlertCircle, RefreshCw, Printer, Phone, Trash2, RotateCcw, FileDown, MessageCircle, Wifi
@@ -20,6 +20,7 @@ import PurchaseForecast from './PurchaseForecast'
 import SmartAssistant from './SmartAssistant'
 import StockTransfers from './StockTransfers'
 import OfflineCenter from './OfflineCenter'
+import BackupCenter from './BackupCenter'
 import { saveOfflineDraft, saveTransactionFormDraft, loadTransactionFormDraft, deleteTransactionFormDraft } from './offlineStore'
 
 const money = (n, c='AFN') => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(n || 0)) + ' ' + c
@@ -60,6 +61,7 @@ const nav = [
 
   { id:'offline', label:'آفلاین و همگام‌سازی', icon:Wifi },
   { id:'settings', label:'تنظیمات سایت', icon:Settings },
+  { id:'backup', label:'بک‌آپ و پشتیبان‌گیری', icon:Database },
   ...navGroups.flatMap(group=>group.items),
 ]
 function Field({label, children}) {
@@ -844,6 +846,7 @@ export default function App() {
         <div style={{marginTop:14,paddingTop:10,borderTop:'1px solid rgba(255,255,255,.12)'}}>
           <button className={'nav-link '+(page==='offline'?'active':'')} onClick={()=>{setPage('offline');setMobileNav(false);setSearch('')}}><Wifi size={19}/><span>آفلاین و همگام‌سازی</span></button>
           <button className={'nav-link '+(page==='settings'?'active':'')} onClick={()=>{setPage('settings');setMobileNav(false);setSearch('')}}><Settings size={19}/><span>تنظیمات سایت</span></button>
+          <button className={'nav-link '+(page==='backup'?'active':'')} onClick={()=>{setPage('backup');setMobileNav(false);setSearch('')}}><Database size={19}/><span>بک‌آپ و پشتیبان‌گیری</span></button>
         </div>
       </nav>
       <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.email||'U')[0].toUpperCase()}</div><div><b>{org?.name||'سازمان'}</b><small>{org?.role||'کاربر'}</small></div></div><button className="nav-link logout" onClick={signOut} disabled={busy}><LogOut size={18}/> خروج از حساب</button></div>
@@ -856,6 +859,7 @@ export default function App() {
       {savedTransactionDraft&&<div className="alert global-alert" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}><AlertCircle size={17}/><span style={{flex:1}}>یک فورم نیمه‌کارهٔ {savedTransactionDraft.kind==='purchase'?'خرید':'فروش'} از قبل ذخیره شده است. هنوز سند مالی ثبت نشده.</span><button className="primary small" onClick={restoreSavedTransactionDraft}>بازیابی فورم</button><button className="outline small" onClick={discardSavedTransactionDraft}>حذف پیش‌نویس</button></div>}
       {transactionDraftNotice&&<div className="muted" style={{fontSize:12,margin:'4px 0 8px'}}>{transactionDraftNotice}</div>}
       <div className="page-content">        {page==='offline'&&<OfflineCenter orgId={org?.id} userId={session?.user?.id} branchId={branchId} warehouseId={warehouseId} onSynced={loadData}/>}
+        {page==='backup'&&<BackupCenter orgId={org?.id} branchId={branchId} orgName={org?.name}/>}
         {page==='dashboard'&&<Dashboard stats={stats} purchases={purchases} sales={sales} products={products} stock={stock} orgId={org?.id} branchId={branchId} warehouseId={warehouseId} selectedMonth={dashboardMonth} onMonthChange={value=>{if(!value)return;setDashboardMonth(value);loadData(org?.id,branchId,warehouseId,workspaceLoadRef.current,authUserIdRef.current,value)}} onPage={setPage} onAddPurchase={()=>resetTransaction('purchase')} onAddSale={()=>resetTransaction('sale')} onRefresh={()=>loadData()} />}
         {page==='smart'&&<SmartAssistant orgId={org?.id} branchId={branchId} warehouseId={warehouseId} products={products} onPage={setPage} />}
         {page==='settings'&&(
