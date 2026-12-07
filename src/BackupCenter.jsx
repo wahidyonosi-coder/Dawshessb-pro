@@ -5,9 +5,9 @@ const TABLES=[['org_members','org'],['branches','org'],['warehouses','org'],['pr
 const PARENTS={purchase:['purchases','purchase_id'],sale:['sales','sale_id'],purchaseReturn:['purchase_returns','return_id'],salesReturn:['sales_returns','return_id'],transfer:['warehouse_transfers','transfer_id'],order:['order_requests','order_id'],journal:['journal_entries','journal_entry_id']}
 const safeName=v=>String(v||'DawaHisab').replace(/[^a-zA-Z0-9-_]+/g,'_')
 export default function BackupCenter({orgId,branchId,orgName}){
- const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[lastBackup,setLastBackup]=useState(''),[validation,setValidation]=useState(''),[checking,setChecking]=useState(false)
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[lastBackup,setLastBackup]=useState(''),[validation,setValidation]=useState(''),[checking,setChecking]=useState(false),[restorePayload,setRestorePayload]=useState(null),[restoring,setRestoring]=useState(false)
  async function checkBackupFile(file){
-  setValidation('');if(!file)return
+  setValidation('');setRestorePayload(null);if(!file)return
   setChecking(true)
   try{
    const payload=JSON.parse(await file.text())
@@ -16,8 +16,24 @@ export default function BackupCenter({orgId,branchId,orgName}){
    if(invalid.length)throw new Error('ساختار جدول‌ها ناقص است: '+invalid.map(x=>x[0]).join('، '))
    const actual=Object.fromEntries(Object.entries(payload.tables).map(([name,rows])=>[name,rows.length]))
    if(payload.counts&&Object.entries(actual).some(([name,count])=>Number(payload.counts[name])!==count))throw new Error('تعداد ردیف‌های ثبت‌شده با محتوای فایل مطابقت ندارد.')
+   setRestorePayload(payload)
    setValidation('فایل سالم و قابل شناسایی است؛ '+Object.values(actual).reduce((a,b)=>a+b,0)+' ردیف در '+Object.keys(actual).length+' جدول. سازمان: '+(payload.organization.name||payload.organization.id)+'؛ تاریخ: '+(payload.created_at||'نامشخص')+'. فقط بررسی شد و هیچ اطلاعاتی بازیابی یا تغییر نکرد.')
   }catch(e){setValidation('بررسی ناموفق: '+(e?.message||'فایل معتبر نیست.'))}finally{setChecking(false)}
+ }
+ async function restoreBackup(){
+  if(!restorePayload||restoring)return
+  if(restorePayload.organization?.id!==orgId||restorePayload.branch_id!==branchId){
+   setValidation('این بک‌آپ مربوط به سازمان یا شعبهٔ انتخاب‌شده نیست؛ ابتدا همان سازمان و شعبه را انتخاب کنید.')
+   return
+  }
+  const total=Object.values(restorePayload.tables||{}).reduce((n,rows)=>n+(Array.isArray(rows)?rows.length:0),0)
+  if(!window.confirm('بازیابی '+total+' ردیف آغاز شود؟ فقط ردیف‌های موجودنبودۀ دارای شناسه اضافه می‌شوند؛ اطلاعات فعلی حذف یا بازنویسی نمی‌شود. این کار پس از آغاز قابل برگشت خودکار نیست.'))return
+  setRestoring(true);setValidation('')
+  try{
+   const {data,error}=await supabase.rpc('restore_dawahisab_backup',{p_payload:restorePayload})
+   if(error)throw error
+   setValidation('بازیابی انجام شد: '+Number(data?.inserted_rows||0)+' ردیف تازه اضافه شد. ردیف‌های تکراری بدون تغییر باقی ماندند. برای اطمینان، گزارش‌ها و موجودی را بررسی کنید.')
+  }catch(e){setValidation('بازیابی انجام نشد: '+(e?.message||'خطای نامشخص'))}finally{setRestoring(false)}
  }
  async function makeBackup(){
   if(!orgId||!branchId||busy)return
