@@ -40,7 +40,7 @@ export default function Cashbox({orgId,branchId}) {
    ...(expenses.data||[]).map(x=>({...x,source_id:x.id,date:x.expense_date,type:'out',label:'مصرف از بانک / حواله',details:[x.category||'',x.description||''].filter(Boolean).join(' | ')}))
   ].filter(x=>Number(x.amount||0)>0)
   const cashboxReceiptSources=new Set((e.data||[]).map(x=>x.source_id).filter(Boolean))
-  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,allCustomerPayments:cp.data||[],cashboxSourceIds:[...cashboxReceiptSources],customerPayments:(cp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to&&!cashboxReceiptSources.has(x.id)),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to)})
+  setData({entries:e.data||[],returnPayments:rp.data||[],bankHawala,allCustomerPayments:cp.data||[],cashboxSourceIds:[...cashboxReceiptSources],customerPayments:(cp.data||[]).filter(x=>['cash','hawala'].includes(x.payment_method)&&dateOf(x.payment_date)<=to&&!cashboxReceiptSources.has(x.id)),supplierPayments:(sp.data||[]).filter(x=>x.payment_method==='cash'&&dateOf(x.payment_date)<=to)})
   setBusy(false)
  },[orgId,branchId,from,to])
  useEffect(()=>{load()},[load])
