@@ -74,7 +74,10 @@ export default function ProfitLoss({orgId,branchId}) {
       }
       const allocatedQtyBySaleItem=new Map()
       allocations.forEach(x=>allocatedQtyBySaleItem.set(x.sale_item_id,(allocatedQtyBySaleItem.get(x.sale_item_id)||0)+Number(x.quantity||0)))
-      const uncostedItems=saleItems.filter(item=>(allocatedQtyBySaleItem.get(item.id)||0)+0.000001<Number(item.quantity||0))
+      // Only sales created inside the selected period are tested for missing FIFO cost.
+      // Older invoices are loaded solely to value returns made during this period.
+      const periodSaleIdSet=new Set(saleIds)
+      const uncostedItems=saleItems.filter(item=>periodSaleIdSet.has(item.sale_id)&&(allocatedQtyBySaleItem.get(item.id)||0)+0.000001<Number(item.quantity||0))
       const uncostedQuantity=uncostedItems.reduce((sum,item)=>sum+Math.max(0,Number(item.quantity||0)-(allocatedQtyBySaleItem.get(item.id)||0)),0)
       const saleById=new Map(allSales.map(x=>[x.id,x]))
       const purchaseById=new Map(costPurchases.map(x=>[x.id,x]))
@@ -98,8 +101,13 @@ export default function ProfitLoss({orgId,branchId}) {
             const previous=itemBatchCostAfn.get(key)||{cost:0,quantity:0}
             itemBatchCostAfn.set(key,{cost:previous.cost+cost,quantity:previous.quantity+allocatedQuantity})
           }
-          const sale=saleById.get(item.sale_id), saleRate=sale?.currency==='USD'?Number(sale.exchange_rate||1):1
-          const g=group(sale?.currency);g.costAfn+=cost;g.cost+=cost/saleRate
+          const sale=saleById.get(item.sale_id)
+          // Historical sale allocations are needed to calculate returned cost,
+          // but must not be counted as current-period cost of goods sold.
+          if(periodSaleIdSet.has(item.sale_id)){
+            const saleRate=sale?.currency==='USD'?Number(sale.exchange_rate||1):1
+            const g=group(sale?.currency);g.costAfn+=cost;g.cost+=cost/saleRate
+          }
         }
       })
       saleReturnItems.filter(x=>x.disposition==='restock').forEach(x=>{
