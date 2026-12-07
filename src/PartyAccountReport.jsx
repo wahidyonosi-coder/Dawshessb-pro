@@ -112,8 +112,8 @@ export default function PartyAccountReport({orgId,branchId,branches=[],parties=[
     if(mode==='balance'){
       message=['DawaHisab Pro | صرف باقی',title,'باقی فعلی: '+fmt(Math.abs(balance),g.currency),status].join('\n')
     }else if(mode==='receipts'){
-      const receipts=g.rows.filter(x=>['customer_payment','supplier_payment'].includes(x.entry_type))
-      const lines=receipts.map((x,i)=>(i+1)+') '+String(x.entry_date||'').slice(0,10)+' '+(x.entry_type==='customer_payment'?'رسید دریافت':'رسید پرداخت')+(x.reference_no?' #'+x.reference_no:'')+'؛ '+methodName(x.payment_method)+(x.transfer_number?'؛ حواله '+x.transfer_number:'')+'؛ '+fmt(Math.abs(Number(x.debit||0)-Number(x.credit||0)),g.currency))
+      const receipts=g.rows.filter(x=>['customer_payment','supplier_payment','initial_customer_payment','initial_supplier_payment'].includes(x.entry_type))
+      const lines=receipts.map((x,i)=>(i+1)+') '+String(x.entry_date||'').slice(0,10)+' '+(['customer_payment','initial_customer_payment'].includes(x.entry_type)?'دریافت پول':'پرداخت پول')+(x.entry_type.startsWith('initial_')?' هنگام ثبت بیل':'')+(x.reference_no?' #'+x.reference_no:'')+'؛ '+methodName(x.payment_method)+(x.transfer_number?'؛ حواله '+x.transfer_number:'')+'؛ '+fmt(Math.abs(Number(x.debit||0)-Number(x.credit||0)),g.currency))
       message=['DawaHisab Pro | رسیدها',title,'دوره: '+from+' تا '+to,...(lines.length?lines:['در این دوره رسیدی ثبت نشده است.']),'باقی فعلی: '+fmt(Math.abs(balance),g.currency)+' - '+status].join('\n')
     }else{
       message=['DawaHisab Pro | جمع باقی حساب',title,'دوره: '+from+' تا '+to,'مانده قبلی: '+fmt(Math.abs(opening),g.currency),'جمع افزایش حساب: '+fmt(g.increase,g.currency),'جمع کاهش حساب/رسید: '+fmt(g.decrease,g.currency),'باقی فعلی: '+fmt(Math.abs(balance),g.currency),status].join('\n')
