@@ -47,31 +47,25 @@ export default function Cashbox({orgId,branchId}) {
  const ledger=useMemo(()=>{
   const a=[]
   const customerPaymentById=new Map((data.allCustomerPayments||[]).map(x=>[x.id,x]))
-  data.entries.forEach(x=>{
+  ;(data.entries||[]).filter(x=>{
    const payment=customerPaymentById.get(x.source_id)
-   let group='other'
-   if(x.source_type==='owner_contribution')group='owner'
-   else if(x.source_type==='sale_initial_payment'||(x.source_type==='customer_payment'&&payment?.sale_id))group='sales'
-   else if(x.source_type==='customer_payment'&&!payment?.sale_id)group='oldDebt'
-   else if(x.source_type==='purchase_initial_payment'||x.source_type==='supplier_payment')group='purchases'
-   a.push({id:'cashbox-'+x.id,date:dateOf(x.entry_date),type:x.entry_type==='opening'?'opening':x.entry_type==='income'?'in':'out',label:x.category,details:x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN',sourceType:x.source_type,group})
+   return x.source_type==='customer_payment' && payment && ['cash','hawala'].includes(payment.payment_method)
+  }).forEach(x=>{
+   const payment=customerPaymentById.get(x.source_id)
+   a.push({id:'cashbox-'+x.id,date:dateOf(x.entry_date),type:'in',label:payment.payment_method==='hawala'?'رسید حواله مشتری':'رسید نقدی مشتری',details:[payment.receipt_no?'رسید '+payment.receipt_no:'',payment.notes||x.description||''].filter(Boolean).join(' | '),amount:Number(x.amount||payment.amount||0),currency:x.currency||payment.currency||'AFN',group:'receipts'})
   })
-   ;(data.customerPayments||[]).forEach(x=>a.push({id:'customer-receipt-'+x.id,date:dateOf(x.payment_date),type:'in',label:x.payment_method==='hawala'?'دریافت حواله از مشتری':'دریافت نقدی از مشتری',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN',group:x.sale_id?'sales':'oldDebt'}))
-   ;(data.supplierPayments||[]).filter(x=>!data.cashboxSourceIds.includes(x.id)).forEach(x=>a.push({id:'supplier-payment-'+x.id,date:dateOf(x.payment_date),type:'out',label:x.payment_method==='cash'?'پرداخت نقدی به فروشنده':x.payment_method==='bank'?'پرداخت بانکی به فروشنده':'حواله پرداختی به فروشنده',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN',group:'purchases'}))
-   ;(data.bankHawala||[]).filter(x=>!x.source_id||!data.cashboxSourceIds.includes(x.source_id)).forEach(x=>a.push({id:'bank-hawala-'+x.id,date:dateOf(x.date),type:x.type,label:x.label,details:x.details||x.description||'',amount:Number(x.amount||0),currency:x.currency||'AFN',group:x.type==='in'?'other':'purchases'}))
-  
-  data.returnPayments.filter(x=>!data.cashboxSourceIds.includes(x.id)).forEach(x=>a.push({id:'return-payment-'+x.id,date:dateOf(x.payment_date),type:x.return_kind==='purchase'?'in':'out',label:x.return_kind==='purchase'?'دریافت نقدی از برگشت خرید':'استرداد نقدی برگشت فروش',details:(x.return_kind==='purchase'?'برگشت خرید ':'برگشت فروش ')+String(x.return_id||'').slice(0,8),amount:Number(x.amount||0),currency:x.currency||'AFN',group:'other'}))
+   ;(data.customerPayments||[]).filter(x=>['cash','hawala'].includes(x.payment_method)&&!data.cashboxSourceIds.includes(x.id)).forEach(x=>a.push({id:'customer-receipt-'+x.id,date:dateOf(x.payment_date),type:'in',label:x.payment_method==='hawala'?'رسید حواله مشتری':'رسید نقدی مشتری',details:[x.receipt_no?'رسید '+x.receipt_no:'',x.notes||''].filter(Boolean).join(' | '),amount:Number(x.amount||0),currency:x.currency||'AFN',group:'receipts'}))
   return a.sort((x,y)=>y.date.localeCompare(x.date)||x.id.localeCompare(y.id))
  },[data])
  const summary=useMemo(()=>{
   const out={}
   ;['AFN','USD'].forEach(c=>{
-   const openingRow=ledger.find(x=>x.type==='opening'&&x.currency===c),start=openingRow?.date||'0000-01-01'
+   const openingRow=null,start='0000-01-01'
    const all=ledger.filter(x=>x.currency===c&&x.type!=='opening'&&x.date>=start)
    const period=ledger.filter(x=>x.currency===c&&x.type!=='opening'&&x.date>=from&&x.date<=to)
    const sum=(xs,t)=>xs.filter(x=>x.type===t).reduce((n,x)=>n+x.amount,0)
    const groupSum=(xs,group)=>xs.filter(x=>x.type==='in'&&x.group===group).reduce((n,x)=>n+x.amount,0)
-   out[c]={balance:Number(openingRow?.amount||0)+sum(all,'in')-sum(all,'out'),periodIn:sum(period,'in'),periodOut:sum(period,'out'),salesReceived:groupSum(period,'sales'),oldDebtReceived:groupSum(period,'oldDebt'),ownerCapital:groupSum(period,'owner'),otherReceived:groupSum(period,'other'),purchasePaid:period.filter(x=>x.type==='out'&&x.group==='purchases').reduce((n,x)=>n+x.amount,0),otherPaid:period.filter(x=>x.type==='out'&&x.group!=='purchases').reduce((n,x)=>n+x.amount,0),hasOpening:!!openingRow,openingDate:openingRow?.date||''}
+   out[c]={balance:sum(all,'in'),periodIn:sum(period,'in'),periodOut:0,salesReceived:0,oldDebtReceived:0,ownerCapital:0,otherReceived:sum(period,'in'),purchasePaid:0,otherPaid:0,hasOpening:false,openingDate:''}
   })
   return out
  },[ledger,from,to])
@@ -90,9 +84,9 @@ export default function Cashbox({orgId,branchId}) {
  const dailySummary=useMemo(()=>{
   const rows=[]
   for(const currency of ['AFN','USD']){
-   const openingRow=ledger.find(x=>x.type==='opening'&&x.currency===currency)
-   const openingDate=openingRow?.date||'0000-01-01'
-   let balance=Number(openingRow?.amount||0)
+   const openingRow=null
+   const openingDate='0000-01-01'
+   let balance=0
    const transactions=ledger.filter(x=>x.currency===currency&&x.type!=='opening'&&x.date>=openingDate&&x.date<=to).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
    const byDate=new Map()
    for(const item of transactions){
@@ -142,9 +136,9 @@ export default function Cashbox({orgId,branchId}) {
    <div className="panel-head"><div><h3>صندوق نقدی دواخانه</h3><p>موجودی صندوق به تفکیک افغانی و دالر</p></div><div className="head-actions"><button className="primary" onClick={()=>{setFrom(today());setTo(today())}}><CalendarDays size={15}/> خلاصه امروز</button><button className="outline" onClick={printReport}><Printer size={15}/> نمایش / چاپ صندوق</button><button className="outline" onClick={()=>setShowHawala(v=>!v)}> {showHawala?'پنهان‌کردن':'نمایش'} حواله</button><button className="outline" onClick={printHawalaReport}><Printer size={15}/> چاپ حواله</button><button className="outline" onClick={load} disabled={busy}><RefreshCw size={15}/> تازه‌سازی</button></div></div>
    <div className="cash-filters"><label>از تاریخ<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>الی تاریخ<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
    {error&&<div className="alert error">{error}</div>}
-   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>مجموع صندوق و حواله ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'موجودی افتتاحیه قدیمی':'شروع صندوق از صفر'}</small></div>)}</div>
+   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={c}><span>مجموع رسیدهای مشتریان ({c})</span><strong>{fmt(summary[c].balance,c)}</strong><small>{summary[c].hasOpening?'موجودی افتتاحیه قدیمی':'شروع صندوق از صفر'}</small></div>)}</div>
    <details className="cash-section"><summary>جزئیات بانک ({fmt(bankHawalaSummary.AFN.balance,'AFN')} / {fmt(bankHawalaSummary.USD.balance,'USD')})</summary>
-   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'bank'+c}><span>مانده بانک ({c})</span><strong>{fmt(bankHawalaSummary[c].balance,c)}</strong><small>دریافتی: {fmt(bankHawalaSummary[c].received,c)} | پرداختی: {fmt(bankHawalaSummary[c].paid,c)}</small></div>)}</div>
+   <div className="cash-cards">{['AFN','USD'].map(c=><div className="cash-card" key={'bank'+c}><span>بانک ({c})</span><strong>{fmt(bankHawalaSummary[c].balance,c)}</strong><small>دریافتی: {fmt(bankHawalaSummary[c].received,c)} | پرداختی: {fmt(bankHawalaSummary[c].paid,c)}</small></div>)}</div>
    </details>
    <details className="cash-section"><summary>سرمایه شخصی مالک و ثبت پول جدید</summary>
    <div className="panel-head"><div><h3>سرمایه شخصی مالک</h3><p>افزودن پول مالک به صندوق؛ جدا از درآمد فروش ثبت می‌شود.</p></div><button className="primary" onClick={()=>setShowCapitalForm(v=>!v)}>{showCapitalForm?'بستن':'ثبت سرمایه جدید مالک'}</button></div>
@@ -157,7 +151,7 @@ export default function Cashbox({orgId,branchId}) {
    </form>}
    </details>
    <details className="cash-section"><summary>تفکیک دریافت و پرداخت دوره</summary>
-   <div className="panel-head"><div><h3>تفکیک دریافت و پرداخت دوره</h3><p>سرمایه مالک و وصول بدهی قبلی، فروش محسوب نمی‌شود.</p></div></div>
+   <div className="panel-head"><div><h3>تفکیک دریافت و پرداخت دوره</h3><p>در این بخش فقط رسیدهای نقدی و حواله‌ای مشتریان محاسبه می‌شود.</p></div></div>
    <div className="cash-cards">
     {['AFN','USD'].map(c=><div className="cash-card" key={'sales-in'+c}><span>دریافت بابت فروش ({c})</span><strong>{fmt(summary[c].salesReceived,c)}</strong></div>)}
     {['AFN','USD'].map(c=><div className="cash-card" key={'debt-in'+c}><span>وصول بدهی قبلی مشتریان ({c})</span><strong>{fmt(summary[c].oldDebtReceived,c)}</strong></div>)}
@@ -165,8 +159,8 @@ export default function Cashbox({orgId,branchId}) {
     {['AFN','USD'].map(c=><div className="cash-card" key={'other-in'+c}><span>سایر دریافت‌ها ({c})</span><strong>{fmt(summary[c].otherReceived,c)}</strong></div>)}
     {['AFN','USD'].map(c=><div className="cash-card" key={'purchase-out'+c}><span>پرداخت خرید ({c})</span><strong>{fmt(summary[c].purchasePaid,c)}</strong></div>)}
     {['AFN','USD'].map(c=><div className="cash-card" key={'other-out'+c}><span>سایر پرداخت‌ها ({c})</span><strong>{fmt(summary[c].otherPaid,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'in-total'+c}><span>مجموع دریافت صندوق ({c})</span><strong>{fmt(summary[c].periodIn,c)}</strong></div>)}
-    {['AFN','USD'].map(c=><div className="cash-card" key={'out-total'+c}><span>مجموع پرداخت صندوق ({c})</span><strong>{fmt(summary[c].periodOut,c)}</strong></div>)}
+    {['AFN','USD'].map(c=><div className="cash-card" key={'in-total'+c}><span>مجموع رسیدها ({c})</span><strong>{fmt(summary[c].periodIn,c)}</strong></div>)}
+    {['AFN','USD'].map(c=><div className="cash-card" key={'out-total'+c}><span>پرداخت‌ها خارج از صندوق ({c})</span><strong>{fmt(summary[c].periodOut,c)}</strong></div>)}
    </div>
    </details>
    {showHawala&&<><div className="panel-head"><div><h3>جزئیات حواله‌ها</h3><p>{hawalaRows.length} حواله در بازه انتخاب‌شده</p></div><button className="outline" onClick={printHawalaReport}><Printer size={15}/> نمایش / چاپ حواله</button></div><div className="table-wrap"><table><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>شماره حواله</th><th>تفصیلات</th><th>نوعیت</th><th>مبلغ</th></tr></thead><tbody>{hawalaRows.map((r,i)=><tr key={r.id}><td>{i+1}</td><td>{r.date}</td><td>{r.label}</td><td><b>{r.transfer_number||'—'}</b></td><td>{r.details||'—'}</td><td>{r.type==='in'?'دریافت':'پرداخت'}</td><td><b>{fmt(r.amount,r.currency)}</b></td></tr>)}{!hawalaRows.length&&<tr><td colSpan="7">در این بازه حواله‌ای ثبت نشده است.</td></tr>}</tbody></table></div></>}
@@ -184,7 +178,7 @@ export default function Cashbox({orgId,branchId}) {
     {!visible.length&&<tr><td colSpan="6">{busy?'در حال بارگذاری...':'در این بازه حرکتی ثبت نشده است.'}</td></tr>}
    </tbody></table></div>
    </details>
-   <details className="cash-section"><summary>راهنمای محاسبه صندوق</summary><div className="cash-note">مجموع دریافت صندوق از فروش، وصول بدهی قبلی، سرمایه مالک و سایر دریافت‌ها جداگانه تفکیک می‌شود؛ سرمایه مالک و وصول بدهی قبلی درآمد فروش نیستند. پرداخت‌ها و دریافت‌های اولیه بل‌ها نیز پس از کسر رسیدهای مرتبط، فقط یک‌بار محاسبه می‌شوند. برای هر حواله شماره حواله در رسید و گزارش ثبت می‌شود. پرداخت نقدی برگشت خرید دریافت صندوق و استرداد نقدی برگشت فروش پرداخت صندوق محسوب می‌شود. ارزها جداگانه محاسبه می‌شوند.</div>
+   <details className="cash-section"><summary>راهنمای محاسبه صندوق</summary><div className="cash-note">موجودی این بخش فقط از رسیدهای دریافت پول مشتریان محاسبه می‌شود؛ رسید نقدی و حواله‌ای هر دو شامل‌اند. سرمایه مالک، بل‌های خرید و فروش، پرداخت‌ها، بانک و برگشتی‌ها در موجودی صندوق محاسبه نمی‌شوند. ارزها جداگانه نگهداری می‌شوند.</div>
   </div>
  </div>
 }
