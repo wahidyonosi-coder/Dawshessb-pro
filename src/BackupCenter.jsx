@@ -20,10 +20,11 @@ export default function BackupCenter({orgId,branchId,orgName}){
    if(invalid.length)throw new Error('ساختار جدول‌ها ناقص است: '+invalid.map(x=>x[0]).join('، '))
    if(!(payload.tables.organizations||[]).some(row=>row.id===payload.organization.id))throw new Error('اطلاعات سازمان در فایل بک‌آپ موجود نیست.')
    if(!(payload.tables.branches||[]).some(row=>row.id===payload.branch_id&&row.org_id===payload.organization.id))throw new Error('شعبهٔ ثبت‌شده در فایل با سازمان آن مطابقت ندارد.')
+   const branchScoped=new Set(['branch_members','customer_payment_allocations','customer_payments','document_number_counters','expenses','cashbox_entries','journal_entries','order_requests','party_opening_balances','product_batches','purchase_returns','purchases','quarantine_stock','return_payments','sales','sales_returns','saraf_accounts','saraf_exchanges','saraf_transactions','stock_allocations','stock_movements','supplier_payment_allocations','supplier_payments','warehouse_transfers'])
    for(const [table,rows] of Object.entries(payload.tables)){
     for(const row of rows){
      if(row.org_id&&row.org_id!==payload.organization.id)throw new Error('ردیف متعلق به سازمان دیگری در جدول '+table+' پیدا شد.')
-     if(row.branch_id&&row.branch_id!==payload.branch_id)throw new Error('ردیف متعلق به شعبهٔ دیگری در جدول '+table+' پیدا شد.')
+     if(branchScoped.has(table)&&row.branch_id&&row.branch_id!==payload.branch_id)throw new Error('ردیف متعلق به شعبهٔ دیگری در جدول '+table+' پیدا شد.')
     }
    }
    const actual=Object.fromEntries(Object.entries(payload.tables).map(([name,rows])=>[name,rows.length]))
